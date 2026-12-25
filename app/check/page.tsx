@@ -1,0 +1,380 @@
+'use client';
+
+import { useLang } from '@/lib/use-lang';
+
+import { useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react';
+import Link from 'next/link';
+import { createBrowserClient } from '@supabase/ssr';
+import {
+  Activity,
+  ArrowLeft,
+  ArrowRight,
+  CheckCircle2,
+  Clock,
+  Compass,
+  RotateCcw,
+  XCircle,
+  Zap,
+} from 'lucide-react';
+import {
+  appendQuizLogs,
+  localDayKey,
+  safeReadProgress,
+  type VocabItem,
+} from '@/lib/curio-pro';
+import {
+  QUICK_CHECK_FALLBACK,
+  storyHeadline,
+  type QuickTrapQuestion,
+} from '@/lib/curio-growth';
+import { StoryTicketButton } from '@/components/GrowthHubBar';
+
+const emptySubscribe = () => () => {};
+const CHECK_DURATION = 30;
+
+export default function QuickTrapCheckPage() {
+  const supabaseUrl = process.env.NEXT_PUBLIC_SUPABASE_URL ?? '';
+  const supabaseKey = process.env.NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY ?? '';
+  const envConfigured =
+    Boolean(supabaseUrl) &&
+    Boolean(supabaseKey) &&
+    !supabaseUrl.includes('วาง_') &&
+    !supabaseKey.includes('วาง_');
+
+  const supabase = useMemo(() => {
+    if (!envConfigured) return null;
+    return createBrowserClient(supabaseUrl, supabaseKey);
+  }, [envConfigured, supabaseUrl, supabaseKey]);
+
+  const isClient = useSyncExternalStore(emptySubscribe, () => true, () => false);
+
+  const [lang, setLang] = useLang();
+  const [catalog, setCatalog] = useState<VocabItem[]>([]);
+  const [idx, setIdx] = useState(0);
+  const [picked, setPicked] = useState<number | null>(null);
+  const [logs, setLogs] = useState<{ word: string; correct: boolean; trapPair: string }[]>([]);
+  const [timeLeft, setTimeLeft] = useState(CHECK_DURATION);
+  const [done, setDone] = useState(false);
+  const [started, setStarted] = useState(false);
+  const [serial, setSerial] = useState('CHK-301');
+  const timerRef = useRef<number | null>(null);
+
+  useEffect(() => {
+    if (!supabase) return;
+    let cancelled = false;
+    async function fetchCatalog() {
+      const { data, error } = await supabase!
+        .from('vocab_items')
+        .select('*')
+        .order('id', { ascending: true });
+      if (!cancelled && !error && Array.isArray(data)) {
+        setCatalog(data as VocabItem[]);
+      }
+    }
+    fetchCatalog();
+    return () => {
+      cancelled = true;
+    };
+  }, [supabase]);
+
+  const questions: QuickTrapQuestion[] = QUICK_CHECK_FALLBACK;
+  const current = questions[idx] ?? questions[0];
+
+  useEffect(() => {
+    if (done || !started) return;
+    timerRef.current = window.setInterval(() => {
+      setTimeLeft((prev) => {
+        if (prev <= 1) {
+          if (timerRef.current) window.clearInterval(timerRef.current);
+          timerRef.current = null;
+          setDone(true);
+          return 0;
+        }
+        return prev - 1;
+      });
+    }, 1000);
+    return () => {
+      if (timerRef.current) {
+        window.clearInterval(timerRef.current);
+        timerRef.current = null;
+      }
+    };
+  }, [done, started]);
+
+  const handlePick = (optIdx: number) => {
+    if (picked !== null || done) return;
+    setPicked(optIdx);
+    const correct = optIdx === current.answerIndex;
+    const matched = catalog.find(
+      (w) => w.word.trim().toLowerCase() === current.word.trim().toLowerCase()
+    );
+
+    appendQuizLogs([
+      {
+        id: matched?.id ?? current.id,
+        word: current.word,
+        exam: matched?.exam ?? current.exam,
+        correct,
+        timestamp: new Date().toISOString(),
+      },
+    ]);
+
+    setLogs((prev) => [...prev, { word: current.word, correct, trapPair: current.trapPair }]);
+  };
+
+  const handleNext = () => {
+    if (idx + 1 >= questions.length) {
+      setDone(true);
+    } else {
+      setIdx((i) => i + 1);
+      setPicked(null);
+    }
+  };
+
+  const handleRestart = () => {
+    setIdx(0);
+    setPicked(null);
+    setLogs([]);
+    setTimeLeft(CHECK_DURATION);
+    setDone(false);
+    setSerial(`CHK-${String(Math.floor(100 + Math.random() * 900))}`);
+  };
+
+  const score = logs.filter((l) => l.correct).length;
+  const missedLogs = logs.filter((l) => !l.correct);
+  const verdict = storyHeadline(score, questions.length, lang);
+  const streak = useMemo(() => {
+    if (!isClient) return 0;
+    const progress = safeReadProgress();
+    let offset = progress.days.includes(localDayKey()) ? 0 : -1;
+    let n = 0;
+    while (progress.days.includes(localDayKey(offset))) {
+      n += 1;
+      offset -= 1;
+    }
+    return n;
+  }, [isClient]);
+
+  const dateLabel = useMemo(() => {
+    if (!isClient) return 'TODAY';
+    return new Date().toLocaleDateString(lang === 'th' ? 'th-TH' : 'en-US', {
+      day: '2-digit',
+      month: 'short',
+      year: 'numeric',
+    });
+  }, [isClient, lang]);
+
+  return (
+    <div className="min-h-screen bg-paper text-ink flex flex-col">
+      <header className="border-b border-line bg-paper/95 backdrop-blur-md">
+        <div className="max-w-[760px] mx-auto px-4 sm:px-6 h-16 flex items-center justify-between gap-3">
+          <Link
+            href="/"
+            className="btn-secondary h-8 px-3 rounded-full text-xs font-medium inline-flex items-center gap-1.5"
+          >
+            <ArrowLeft className="w-3.5 h-3.5" />
+            <span>Curio</span>
+          </Link>
+
+          <span className="inline-flex items-center gap-1.5 text-xs font-semibold text-accent-ink">
+            <Zap className="w-3.5 h-3.5" />
+            <span>30s Trap Check</span>
+          </span>
+
+          <button
+            type="button"
+            onClick={() => setLang((l) => (l === 'th' ? 'en' : 'th'))}
+            className="h-8 px-2.5 rounded-full bg-surface border border-line text-xs font-semibold cursor-pointer"
+          >
+            {lang === 'th' ? 'TH' : 'EN'}
+          </button>
+        </div>
+      </header>
+
+      <main className="flex-1 max-w-[760px] w-full mx-auto px-4 sm:px-6 py-8 sm:py-12">
+        {!started ? (
+          <section className="curio-panel rounded-[24px] p-6 sm:p-10 text-center space-y-5">
+            <h1 className="font-editorial text-[32px] leading-snug">30-Second Trap Check</h1>
+            <p className="text-ink-secondary leading-relaxed">
+              {lang === 'th'
+                ? '3 ข้อ 30 วินาที เลือกคำที่ถูกบริบท เวลาจะเริ่มเมื่อคุณกดปุ่ม'
+                : '3 questions, 30 seconds. The timer starts when you press the button.'}
+            </p>
+            <button
+              type="button"
+              onClick={() => setStarted(true)}
+              className="btn-primary w-full sm:w-auto px-8 py-3 rounded-xl font-medium cursor-pointer"
+            >
+              {lang === 'th' ? 'เริ่มเลย' : 'Start'}
+            </button>
+          </section>
+        ) : done ? (
+          <section className="curio-panel rounded-[24px] p-6 sm:p-10 space-y-6">
+            <div className="text-center space-y-2">
+              <p className="text-xs font-semibold text-accent-ink">
+                {lang === 'th' ? 'สรุปผลด่านวัดใจ 30 วินาที' : '30-Second Diagnostic Complete'}
+              </p>
+              <h1 className="font-editorial text-[36px] sm:text-[46px] leading-tight text-ink">
+                {score} / {questions.length}
+              </h1>
+              <p className="text-[18px] font-semibold text-ink">{verdict.title}</p>
+              <p className="text-[14px] text-ink-secondary">{verdict.sub}</p>
+            </div>
+
+            {missedLogs.length > 0 && (
+              <div className="rounded-2xl bg-[#F8EDE8] border border-[#E5C6B8] p-4 space-y-2">
+                <p className="text-xs font-semibold text-[#83422D]">
+                  {lang === 'th' ? 'จุดที่โดนหลอกรอบนี้:' : 'Traps that caught you:'}
+                </p>
+                <ul className="space-y-1 text-xs text-[#5D3F35]">
+                  {missedLogs.map((m) => (
+                    <li key={m.word}>
+                      • <b>{m.word}</b> — {m.trapPair}
+                    </li>
+                  ))}
+                </ul>
+              </div>
+            )}
+
+            <div className="space-y-2.5">
+              <StoryTicketButton
+                score={score}
+                total={questions.length}
+                streak={streak}
+                serial={serial}
+                dateLabel={dateLabel}
+                modeLabel="30S TRAP CHECK"
+                logs={logs}
+                lang={lang}
+              />
+
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+                <Link
+                  href="/pro"
+                  className="btn-primary py-3 px-4 rounded-xl text-sm font-medium inline-flex items-center justify-center gap-2"
+                >
+                  <Activity className="w-4 h-4 text-accent-soft" />
+                  <span>{lang === 'th' ? 'ดู Trap DNA ใน Pro Lab' : 'Inspect Trap DNA'}</span>
+                </Link>
+                <Link
+                  href="/"
+                  className="btn-secondary py-3 px-4 rounded-xl text-sm font-medium inline-flex items-center justify-center gap-2"
+                >
+                  <Compass className="w-4 h-4" />
+                  <span>{lang === 'th' ? 'ลุยคลังคำศัพท์หลัก' : 'Open Word Explorer'}</span>
+                </Link>
+              </div>
+
+              <button
+                type="button"
+                onClick={handleRestart}
+                className="btn-tertiary w-full py-2.5 rounded-xl text-xs font-medium inline-flex items-center justify-center gap-1.5 cursor-pointer"
+              >
+                <RotateCcw className="w-3.5 h-3.5" />
+                <span>{lang === 'th' ? 'ลองวัดใจอีกครั้ง' : 'Try Again'}</span>
+              </button>
+            </div>
+          </section>
+        ) : (
+          <section className="curio-panel rounded-[24px] p-6 sm:p-10 space-y-6">
+            <div className="flex items-center justify-between gap-3">
+              <div className="flex items-center gap-2">
+                <span className="text-xs font-semibold px-3 py-0.5 rounded-full bg-accent-soft text-[#6B4D27]">
+                  {current.exam}
+                </span>
+                <span className="text-xs font-mono text-ink-secondary">
+                  {idx + 1} / {questions.length}
+                </span>
+              </div>
+
+              <span
+                className={`inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-xs font-semibold tabular-nums border ${
+                  timeLeft <= 10
+                    ? 'bg-[#F8ECEA] border-[#E6C7C3] text-[#7D3A34]'
+                    : 'bg-surface border-line text-ink'
+                }`}
+              >
+                <Clock className="w-3.5 h-3.5 text-accent" />
+                <span>{timeLeft}s</span>
+              </span>
+            </div>
+
+            <div className="h-1.5 w-full rounded-full bg-surface-muted overflow-hidden">
+              <div
+                className="h-full bg-accent transition-all duration-300"
+                style={{ width: `${((idx + 1) / questions.length) * 100}%` }}
+              />
+            </div>
+
+            <div className="space-y-2 py-1">
+              <p className="text-xs font-semibold text-ink-secondary">
+                {lang === 'th' ? 'ระวังคำแฝด! เลือกคำที่ถูกบริบทที่สุด' : 'Watch the look-alike! Choose the right word'}
+              </p>
+              <h1 className="font-editorial text-[26px] sm:text-[32px] leading-[1.38] text-ink">
+                {current.sentence}
+              </h1>
+            </div>
+
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+              {current.options.map((opt, i) => {
+                const answered = picked !== null;
+                const isRight = i === current.answerIndex;
+                const isChosen = picked === i;
+                return (
+                  <button
+                    key={opt}
+                    type="button"
+                    disabled={answered}
+                    onClick={() => handlePick(i)}
+                    className={`min-h-[56px] px-4 py-3.5 rounded-[14px] border text-left text-[15px] flex items-center justify-between gap-3 transition cursor-pointer disabled:cursor-default ${
+                      answered && isRight
+                        ? 'bg-[#EAF3ED] border-[#648B73] text-[#234330] font-medium'
+                        : answered && isChosen && !isRight
+                        ? 'bg-[#F8ECEA] border-[#BB6C65] text-[#7D3A34]'
+                        : answered
+                        ? 'bg-surface border-line text-ink-secondary'
+                        : 'btn-secondary'
+                    }`}
+                  >
+                    <span>{opt}</span>
+                    {answered && isRight && <CheckCircle2 className="w-4 h-4 text-[#648B73]" />}
+                    {answered && isChosen && !isRight && <XCircle className="w-4 h-4 text-[#BB6C65]" />}
+                  </button>
+                );
+              })}
+            </div>
+
+            {picked !== null && (
+              <div className="pt-3 border-t border-line space-y-4">
+                <div className="rounded-2xl bg-paper border border-line p-4 space-y-1 text-sm">
+                  <p className="text-xs font-semibold text-[#6B4D27]">{current.trapPair}</p>
+                  <p className="text-ink leading-relaxed">
+                    {lang === 'th' ? current.explanationTh : current.explanationEn}
+                  </p>
+                </div>
+                <div className="flex justify-end">
+                  <button
+                    type="button"
+                    onClick={handleNext}
+                    className="btn-primary w-full sm:w-auto px-6 py-3 rounded-xl text-sm font-medium inline-flex items-center justify-center gap-2 cursor-pointer"
+                  >
+                    <span>
+                      {idx + 1 >= questions.length
+                        ? lang === 'th'
+                          ? 'ดูผลสรุป & รับตั๋ว Story'
+                          : 'See Verdict & Story Ticket'
+                        : lang === 'th'
+                        ? 'ข้อถัดไป'
+                        : 'Next'}
+                    </span>
+                    <ArrowRight className="w-4 h-4" />
+                  </button>
+                </div>
+              </div>
+            )}
+          </section>
+        )}
+      </main>
+    </div>
+  );
+}

@@ -1,26 +1,217 @@
 @import "tailwindcss";
 
-:root {
-  --background: #ffffff;
-  --foreground: #171717;
-}
-
 @theme inline {
-  --color-background: var(--background);
-  --color-foreground: var(--foreground);
-  --font-sans: var(--font-geist-sans);
-  --font-mono: var(--font-geist-mono);
+  --font-sans: var(--font-ui), var(--font-thai), -apple-system, BlinkMacSystemFont, sans-serif;
+  --font-serif: var(--font-editorial), var(--font-thai), Georgia, "Times New Roman", serif;
 }
 
-@media (prefers-color-scheme: dark) {
-  :root {
-    --background: #0a0a0a;
-    --foreground: #ededed;
-  }
+:root {
+  /* Primary Palette */
+  --color-background: #F7F4EC;
+  --color-surface: #FFFEFA;
+  --color-surface-muted: #EEE8DC;
+  --color-ink: #211D1A;
+  --color-ink-secondary: #6E655B;
+  --color-ink-muted: #A49A8C;
+  --color-border: #E5DED1;
+  --color-border-strong: #D3C6B4;
+
+  /* Semantic Accents */
+  --color-accent: #B68B58;
+  --color-accent-soft: #F1E5D2;
+  --color-sage: #779B87;
+  --color-sage-soft: #EAF3ED;
+  --color-terracotta: #C47E66;
+  --color-terracotta-soft: #F8EDE8;
+  --color-warning: #C99A45;
+  --color-warning-soft: #FBF2DC;
+  --color-success: #648B73;
+  --color-success-soft: #EAF3ED;
+  --color-error: #BB6C65;
+  --color-error-soft: #F8ECEA;
+
+  /* Elevation */
+  --shadow-card: 0 1px 2px rgba(33, 29, 26, 0.04), 0 10px 28px -16px rgba(33, 29, 26, 0.08);
+  --shadow-subtle: 0 1px 2px rgba(33, 29, 26, 0.05);
+}
+
+html {
+  background-color: var(--color-background);
+  color: var(--color-ink);
+  -webkit-font-smoothing: antialiased;
+  -moz-osx-font-smoothing: grayscale;
 }
 
 body {
-  background: var(--background);
-  color: var(--foreground);
-  font-family: Arial, Helvetica, sans-serif;
+  background-color: var(--color-background);
+  color: var(--color-ink);
+  font-family: var(--font-ui), var(--font-thai), -apple-system, BlinkMacSystemFont, sans-serif;
+  line-height: 1.6;
 }
+
+/* ภาษาอังกฤษใช้ฟอนต์ Editorial Serif ส่วนภาษาไทยรับช่วงต่อด้วย IBM Plex Sans Thai ทันที */
+.font-editorial {
+  font-family: var(--font-editorial), var(--font-thai), Georgia, "Times New Roman", serif;
+}
+
+/* Shared Surface & Button System */
+.curio-panel {
+  background-color: var(--color-surface);
+  border: 1px solid var(--color-border);
+  box-shadow: var(--shadow-card);
+}
+
+.curio-card {
+  background-color: var(--color-surface);
+  border: 1px solid var(--color-border);
+  box-shadow: var(--shadow-subtle);
+}
+
+.btn-primary {
+  background-color: var(--color-ink);
+  color: var(--color-surface);
+  border: 1px solid var(--color-ink);
+  transition: background-color 180ms ease, transform 120ms ease, opacity 180ms ease;
+}
+.btn-primary:hover:not(:disabled) {
+  background-color: #352F2A;
+}
+.btn-primary:active:not(:disabled) {
+  transform: translateY(1px);
+}
+.btn-primary:disabled {
+  opacity: 0.42;
+  cursor: not-allowed;
+}
+
+.btn-secondary {
+  background-color: var(--color-surface);
+  color: var(--color-ink);
+  border: 1px solid var(--color-border-strong);
+  transition: background-color 180ms ease, border-color 180ms ease, transform 120ms ease;
+}
+.btn-secondary:hover:not(:disabled) {
+  background-color: var(--color-background);
+  border-color: var(--color-ink-muted);
+}
+.btn-secondary:active:not(:disabled) {
+  transform: translateY(1px);
+}
+.btn-secondary:disabled {
+  opacity: 0.45;
+  cursor: not-allowed;
+}
+
+.btn-tertiary {
+  background-color: transparent;
+  color: var(--color-ink-secondary);
+  border: 1px solid transparent;
+  transition: background-color 160ms ease, color 160ms ease;
+}
+.btn-tertiary:hover:not(:disabled) {
+  background-color: var(--color-surface-muted);
+  color: var(--color-ink);
+}
+
+button:focus-visible,
+[role="button"]:focus-visible {
+  outline: 2px solid var(--color-accent);
+  outline-offset: 2px;
+}
+
+/* 3D Flip Utilities */
+.curio-perspective {
+  perspective: 1000px;
+}
+.curio-flip-inner {
+  transform-style: preserve-3d;
+}
+.curio-flipped {
+  transform: rotateY(180deg);
+}
+.curio-flip-face {
+  backface-visibility: hidden;
+  -webkit-backface-visibility: hidden;
+}
+.curio-flip-back {
+  transform: rotateY(180deg);
+}
+
+/* Restrained Motion */
+@keyframes curio-fade-slide {
+  from {
+    opacity: 0;
+    transform: translateY(8px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+@keyframes curio-success-pop {
+  0% { transform: scale(0.985); }
+  55% { transform: scale(1.012); }
+  100% { transform: scale(1); }
+}
+
+@keyframes curio-gentle-shake {
+  0%, 100% { transform: translateX(0); }
+  25% { transform: translateX(-4px); }
+  75% { transform: translateX(4px); }
+}
+
+@keyframes curio-dash {
+  to { stroke-dashoffset: -24; }
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .curio-fade-slide {
+    animation: curio-fade-slide 200ms cubic-bezier(0.22, 1, 0.36, 1);
+  }
+  .curio-success-pop {
+    animation: curio-success-pop 220ms ease-out;
+  }
+  .curio-gentle-shake {
+    animation: curio-gentle-shake 260ms ease-in-out;
+  }
+  .curio-dash-flow {
+    animation: curio-dash 1.3s linear infinite;
+  }
+}
+
+/* Tailwind tokens: bg-paper, text-ink, border-line ... */
+@theme inline {
+  --color-paper: #F7F4EC;
+  --color-surface: #FFFEFA;
+  --color-surface-muted: #EEE8DC;
+  --color-ink: #211D1A;
+  --color-ink-secondary: #6E655B;
+  --color-line: #E5DED1;
+  --color-line-strong: #D3C6B4;
+  --color-accent: #B68B58;
+  --color-accent-soft: #F1E5D2;
+  --color-accent-ink: #7A5A30;
+}
+
+a:focus-visible,
+summary:focus-visible,
+input:focus-visible,
+textarea:focus-visible,
+select:focus-visible {
+  outline: 2px solid var(--color-accent);
+  outline-offset: 2px;
+}
+summary { list-style: none; cursor: pointer; }
+summary::-webkit-details-marker { display: none; }
+
+/* touch screens: 44px targets */
+@media (pointer: coarse) {
+  button:not(.inline-span-btn), summary, [role="button"], a[class*="btn-"] { min-height: 44px; min-width: 44px; }
+}
+
+.curio-skeleton { background: var(--color-surface-muted); }
+@media (prefers-reduced-motion: no-preference) {
+  .curio-skeleton { animation: curio-breathe 1.4s ease-in-out infinite; }
+}
+@keyframes curio-breathe { 50% { opacity: 0.5; } }
