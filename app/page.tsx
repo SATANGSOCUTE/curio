@@ -1,10 +1,8 @@
 'use client';
 
-import { useLang } from '@/lib/use-lang';
-import { Skeleton } from '@/components/ui/Skeleton';
-
+import { ThemeSwitcher } from '@/components/ThemeSwitcher';
 import { filterByUrgencyPack, type UrgencyPackKey } from '@/lib/curio-growth';
-import { GrowthHubBar, UrgencyPackPicker, StoryTicketButton } from '@/components/GrowthHubBar';
+import { GrowthHubBar, StoryTicketButton } from '@/components/GrowthHubBar';
 import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react';
 import Link from 'next/link';
 import { createBrowserClient } from '@supabase/ssr';
@@ -14,6 +12,7 @@ import {
   ArrowRight,
   Award,
   Bookmark,
+  BookOpen,
   Brain,
   Check,
   CheckCircle2,
@@ -24,8 +23,9 @@ import {
   Eye,
   EyeOff,
   Flame,
+  Layers,
   Lock,
-  SlidersHorizontal,
+  Repeat2,
   RotateCcw,
   ShieldCheck,
   Sparkles,
@@ -38,7 +38,6 @@ import {
 import {
   appendQuizLogs,
   PROGRESS_KEY,
-  pickBestVoice,
   type ExamTrack,
   type Progress,
   type QuizLog,
@@ -52,6 +51,7 @@ type LangMode = 'th' | 'en';
 type AccentMode = 'us' | 'uk';
 type StudyMode = 'cozy' | 'sprint';
 type TabKey = 'map' | 'quiz' | 'revenge' | 'vault';
+type CardLens = 'traps' | 'roots' | 'cloze';
 type VaultSubTab = 'collection' | 'saved';
 type StampTier = 'none' | 'bronze' | 'emerald' | 'gold';
 
@@ -86,11 +86,11 @@ const RELATION_STYLE: Record<
     labelTh: 'คำพ้อง',
     labelEn: 'Synonym',
     symbol: '≈',
-    stroke: '#648B73',
-    pill: 'bg-[#EAF3ED] text-[#355A44]',
-    border: 'border-[#C9DFD0]',
+    stroke: 'var(--success)',
+    pill: 'bg-success-soft text-success-ink',
+    border: 'border-success-border',
     bg: 'bg-surface',
-    backBg: 'bg-[#2E4A39] text-surface',
+    backBg: 'bg-[#2E4A39] text-[#FFFEFA]',
     hintTh: 'ความหมายใกล้เคียงกัน ใช้เทียบระดับภาษาและบริบท',
     hintEn: 'Close in meaning—watch tone and collocation.',
   },
@@ -98,11 +98,11 @@ const RELATION_STYLE: Record<
     labelTh: 'ตระกูลคำ',
     labelEn: 'Word Family',
     symbol: '+',
-    stroke: '#B68B58',
-    pill: 'bg-accent-soft text-[#6B4D27]',
-    border: 'border-[#E2CFAF]',
+    stroke: 'var(--accent)',
+    pill: 'bg-accent-soft text-accent-ink',
+    border: 'border-accent-border',
     bg: 'bg-surface',
-    backBg: 'bg-[#5A4226] text-surface',
+    backBg: 'bg-[#5A4226] text-[#FFFEFA]',
     hintTh: 'มาจากรากคำเดียวกัน ต่างกันที่หน้าที่คำ (Part of Speech)',
     hintEn: 'Same root family—check the part of speech.',
   },
@@ -110,11 +110,11 @@ const RELATION_STYLE: Record<
     labelTh: 'คำตรงข้าม',
     labelEn: 'Antonym',
     symbol: '≠',
-    stroke: '#BB6C65',
-    pill: 'bg-[#F8ECEA] text-[#7D3A34]',
-    border: 'border-[#E6C7C3]',
+    stroke: 'var(--error)',
+    pill: 'bg-error-soft text-error-ink',
+    border: 'border-error-border',
     bg: 'bg-surface',
-    backBg: 'bg-[#6B332E] text-surface',
+    backBg: 'bg-[#6B332E] text-[#FFFEFA]',
     hintTh: 'ความหมายตรงข้ามชัดเจน มักเจอในข้อสอบจับน้ำเสียง',
     hintEn: 'Opposite meaning—common in contrast & tone clues.',
   },
@@ -122,11 +122,11 @@ const RELATION_STYLE: Record<
     labelTh: 'คำลวง',
     labelEn: 'Trap Word',
     symbol: '!',
-    stroke: '#C47E66',
-    pill: 'bg-[#F8EDE8] text-[#83422D]',
-    border: 'border-[#E6C4B6]',
+    stroke: 'var(--terracotta)',
+    pill: 'bg-terracotta-soft text-terracotta-ink',
+    border: 'border-terracotta-border',
     bg: 'bg-surface',
-    backBg: 'bg-[#6F3826] text-surface',
+    backBg: 'bg-[#6F3826] text-[#FFFEFA]',
     hintTh: 'สะกดหรือออกเสียงใกล้เคียงมาก ข้อสอบมักนำมาลวงให้สลับ',
     hintEn: 'High-risk look-alike frequently used as an exam distractor.',
   },
@@ -149,28 +149,28 @@ const STAMP_META: Record<
     en: 'Unstarted',
     cardCls: 'bg-surface-muted/55 border-line text-ink-secondary',
     badgeCls: 'bg-surface-muted text-ink-secondary',
-    sealCls: 'bg-paper text-ink-secondary border-line-strong',
+    sealCls: 'bg-paper text-ink-secondary/75 border-line-strong',
   },
   bronze: {
     th: 'ฝึกแล้ว',
     en: 'Practiced',
     cardCls: 'bg-surface border-line',
-    badgeCls: 'bg-accent-soft text-[#6B4D27]',
-    sealCls: 'bg-accent-soft text-[#8A6130] border-[#D8BE95]',
+    badgeCls: 'bg-accent-soft text-accent-ink',
+    sealCls: 'bg-accent-soft text-accent-ink border-accent-border',
   },
   emerald: {
     th: 'กำลังแม่นยำ',
     en: 'Improving',
-    cardCls: 'bg-surface border-[#C9DFD0]',
-    badgeCls: 'bg-[#EAF3ED] text-[#355A44]',
-    sealCls: 'bg-[#EAF3ED] text-[#456F55] border-[#B4D1BE]',
+    cardCls: 'bg-surface border-success-border',
+    badgeCls: 'bg-success-soft text-success-ink',
+    sealCls: 'bg-success-soft text-success-ink border-success-border',
   },
   gold: {
     th: 'จำได้แม่นแล้ว',
     en: 'Mastered',
     cardCls: 'bg-surface border-line-strong',
-    badgeCls: 'bg-ink text-accent-soft',
-    sealCls: 'bg-ink text-[#E5C69A] border-ink',
+    badgeCls: 'bg-ink text-surface',
+    sealCls: 'bg-ink text-surface border-ink',
   },
 };
 
@@ -366,10 +366,10 @@ const INTERVALS = [1, 3, 7, 14, 30];
 type Status = 'due' | 'learning' | 'improving' | 'mastered';
 
 const STATUS_LABEL: Record<Status, { th: string; en: string; cls: string }> = {
-  due: { th: 'ถึงเวลาทบทวน', en: 'Review Due', cls: 'bg-[#FBF2DC] text-[#835E1B]' },
+  due: { th: 'ถึงเวลาทบทวน', en: 'Review Due', cls: 'bg-warning-soft text-warning-ink' },
   learning: { th: 'กำลังเรียนรู้', en: 'Learning', cls: 'bg-surface-muted text-ink-secondary' },
-  improving: { th: 'กำลังดีขึ้น', en: 'Improving', cls: 'bg-[#EAF3ED] text-[#355A44]' },
-  mastered: { th: 'จำได้แล้ว', en: 'Mastered', cls: 'bg-ink text-accent-soft' },
+  improving: { th: 'กำลังดีขึ้น', en: 'Improving', cls: 'bg-success-soft text-success-ink' },
+  mastered: { th: 'จำได้แล้ว', en: 'Mastered', cls: 'bg-ink text-surface' },
 };
 
 function dayKey(offset = 0) {
@@ -497,6 +497,7 @@ function ConnectedWordsStage({
 
   const [mode, setMode] = useState<'explore' | 'sort'>('explore');
   const [activeIdx, setActiveIdx] = useState<number>(defaultIdx);
+  const [flippedMap, setFlippedMap] = useState<Record<number, boolean>>({});
 
   const [sortOrder, setSortOrder] = useState<number[]>([]);
   const [sortSolved, setSortSolved] = useState<Record<number, boolean>>({});
@@ -599,14 +600,17 @@ function ConnectedWordsStage({
   const activeStyle = activeNode ? RELATION_STYLE[activeNode.relation] ?? RELATION_STYLE.family : null;
 
   const handleExploreCardClick = (idx: number) => {
-    setActiveIdx(idx);
-    const node = nodes[idx];
-    if (!node) return;
-    if (node.relation === 'trap') {
-      const matchingTrapI = trapNodes.findIndex((t) => t.word === node.word);
-      if (matchingTrapI >= 0) setTrapIdx(matchingTrapI);
+    if (activeIdx === idx) {
+      setFlippedMap((prev) => ({ ...prev, [idx]: !prev[idx] }));
+    } else {
+      setActiveIdx(idx);
+      setFlippedMap((prev) => ({ ...prev, [idx]: false }));
+      if (nodes[idx]?.relation === 'trap') {
+        const matchingTrapI = trapNodes.findIndex((t) => t.word === nodes[idx].word);
+        if (matchingTrapI >= 0) setTrapIdx(matchingTrapI);
+      }
+      if (speechSupported && nodes[idx]) onSpeak(nodes[idx].word);
     }
-    if (speechSupported) onSpeak(node.word);
   };
 
   const enterSortMode = () => {
@@ -646,6 +650,7 @@ function ConnectedWordsStage({
   const renderExploreCard = (node: WordNode, idx: number) => {
     const style = RELATION_STYLE[node.relation] ?? RELATION_STYLE.family;
     const isActive = idx === activeIdx;
+    const isFlipped = !!flippedMap[idx];
 
     return (
       <button
@@ -654,21 +659,60 @@ function ConnectedWordsStage({
           cardRefs.current[idx] = el;
         }}
         type="button"
-        aria-pressed={isActive}
         onClick={() => handleExploreCardClick(idx)}
-        className={`w-full min-h-[104px] rounded-2xl border p-3.5 text-left flex flex-col gap-1.5 transition cursor-pointer ${style.bg} ${
-          isActive
-            ? 'border-ink ring-1 ring-ink/15 shadow-[0_6px_18px_-10px_rgba(33,29,26,0.18)]'
-            : `${style.border} hover:border-accent`
-        }`}
+        className="curio-perspective w-full text-left cursor-pointer group focus:outline-none"
       >
-        <span className={`self-start inline-flex items-center gap-1 text-xs font-medium px-2 py-0.5 rounded-full ${style.pill}`}>
-          <span className="font-semibold">{style.symbol}</span>
-          <span>{lang === 'th' ? style.labelTh : style.labelEn}</span>
-        </span>
-        <span className="font-editorial text-[20px] leading-snug text-ink">{node.word}</span>
-        <span className="text-[13px] text-ink leading-relaxed">{node.thai}</span>
-        <span className="text-xs text-ink-secondary leading-relaxed">{lang === 'th' ? style.hintTh : style.hintEn}</span>
+        <div
+          className={`curio-flip-inner relative w-full min-h-[104px] transition-transform duration-300 ${
+            isFlipped ? 'curio-flipped' : ''
+          }`}
+        >
+          <div
+            className={`curio-flip-face absolute inset-0 rounded-2xl border p-3.5 flex flex-col justify-between transition duration-200 ${style.bg} ${
+              isActive
+                ? 'border-ink ring-1 ring-ink/15 shadow-[0_6px_18px_-10px_rgba(0,0,0,0.2)]'
+                : `${style.border} hover:border-accent`
+            }`}
+          >
+            <div className="flex items-center justify-between gap-2">
+              <span
+                className={`inline-flex items-center gap-1 text-[11px] font-medium px-2 py-0.5 rounded-full ${style.pill}`}
+              >
+                <span className="font-semibold">{style.symbol}</span>
+                <span>{lang === 'th' ? style.labelTh : style.labelEn}</span>
+              </span>
+              <Repeat2
+                className={`w-3.5 h-3.5 transition ${
+                  isActive ? 'text-ink-secondary' : 'text-ink-secondary/70 opacity-70 group-hover:opacity-100'
+                }`}
+              />
+            </div>
+
+            <div>
+              <div className="font-editorial text-[20px] leading-snug text-ink">
+                {node.word}
+              </div>
+              <div className="text-[13px] text-ink-secondary mt-0.5 line-clamp-1">{node.thai}</div>
+            </div>
+          </div>
+
+          <div
+            className={`curio-flip-face curio-flip-back absolute inset-0 rounded-2xl border border-line-strong p-3.5 flex flex-col justify-between ${style.backBg}`}
+          >
+            <div className="flex items-center justify-between gap-1 text-[11px] font-medium opacity-85">
+              <span>
+                {style.symbol} {lang === 'th' ? style.labelTh : style.labelEn}
+              </span>
+              <span>{lang === 'th' ? 'แตะพลิกกลับ' : 'Flip'}</span>
+            </div>
+            <div>
+              <div className="text-[13px] font-medium leading-snug">{node.thai}</div>
+              <p className="text-[12px] opacity-85 mt-1 leading-snug">
+                {lang === 'th' ? style.hintTh : style.hintEn}
+              </p>
+            </div>
+          </div>
+        </div>
       </button>
     );
   };
@@ -679,7 +723,7 @@ function ConnectedWordsStage({
         <section className="space-y-4">
           <div className="flex flex-wrap items-center justify-between gap-3">
             <div className="space-y-0.5">
-              <p className="text-xs font-semibold text-accent-ink">
+              <p className="text-[11px] font-semibold uppercase tracking-[0.12em] text-accent-ink">
                 {lang === 'th' ? 'จุดเปรียบเทียบสำคัญ' : 'Trap Twin Spotlight'}
               </p>
               <h3 className="text-[18px] sm:text-[20px] font-semibold text-ink">
@@ -723,10 +767,10 @@ function ConnectedWordsStage({
           </div>
 
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-            <div className="rounded-[18px] bg-[#EAF3ED]/55 border border-[#C6DDD0] p-5 flex flex-col justify-between gap-3">
+            <div className="rounded-[18px] bg-success-soft border border-success-border p-5 flex flex-col justify-between gap-3">
               <div className="flex items-center justify-between gap-2">
-                <span className="inline-flex items-center gap-1.5 text-xs font-semibold text-[#355A44]">
-                  <CheckCircle2 className="w-3.5 h-3.5 text-[#648B73]" />
+                <span className="inline-flex items-center gap-1.5 text-xs font-semibold text-success-ink">
+                  <CheckCircle2 className="w-3.5 h-3.5 text-success" />
                   <span>{lang === 'th' ? 'คำเป้าหมาย (ตัวจริง)' : 'Target Word'}</span>
                 </span>
                 {speechSupported && (
@@ -735,8 +779,8 @@ function ConnectedWordsStage({
                     onClick={() => onSpeak(word.word)}
                     className={`p-1.5 rounded-full border transition cursor-pointer ${
                       speakingText === word.word
-                        ? 'bg-[#648B73] border-[#648B73] text-surface'
-                        : 'bg-surface border-[#C6DDD0] text-[#355A44] hover:border-[#779B87]'
+                        ? 'bg-success border-success text-surface'
+                        : 'bg-surface border-success-border text-success-ink hover:border-success'
                     }`}
                     aria-label={`Listen to ${word.word}`}
                   >
@@ -752,7 +796,7 @@ function ConnectedWordsStage({
                       key={i}
                       className={
                         seg.diff
-                          ? 'bg-[#D3E7DA] text-[#21422F] px-1 rounded-md underline decoration-[#648B73] decoration-2 underline-offset-4'
+                          ? 'bg-success/20 text-success-ink px-1 rounded-md underline decoration-success decoration-2 underline-offset-4'
                           : ''
                       }
                     >
@@ -760,14 +804,14 @@ function ConnectedWordsStage({
                     </span>
                   ))}
                 </div>
-                <p className="text-[14px] text-[#3B4C41] mt-2 leading-relaxed">{word.thai}</p>
+                <p className="text-[14px] text-success-ink/90 mt-2 leading-relaxed">{word.thai}</p>
               </div>
             </div>
 
-            <div className="rounded-[18px] bg-[#F8EDE8]/70 border border-[#E5C6B8] p-5 flex flex-col justify-between gap-3">
+            <div className="rounded-[18px] bg-terracotta-soft border border-terracotta-border p-5 flex flex-col justify-between gap-3">
               <div className="flex items-center justify-between gap-2">
-                <span className="inline-flex items-center gap-1.5 text-xs font-semibold text-[#83422D]">
-                  <AlertTriangle className="w-3.5 h-3.5 text-[#C47E66]" />
+                <span className="inline-flex items-center gap-1.5 text-xs font-semibold text-terracotta-ink">
+                  <AlertTriangle className="w-3.5 h-3.5 text-terracotta" />
                   <span>{lang === 'th' ? 'คำแฝดที่ชอบจำสลับ' : 'Commonly Confused Twin'}</span>
                 </span>
                 {speechSupported && (
@@ -776,8 +820,8 @@ function ConnectedWordsStage({
                     onClick={() => onSpeak(activeTrap.word)}
                     className={`p-1.5 rounded-full border transition cursor-pointer ${
                       speakingText === activeTrap.word
-                        ? 'bg-[#C47E66] border-[#C47E66] text-surface'
-                        : 'bg-surface border-[#E5C6B8] text-[#83422D] hover:border-[#C47E66]'
+                        ? 'bg-terracotta border-terracotta text-surface'
+                        : 'bg-surface border-terracotta-border text-terracotta-ink hover:border-terracotta'
                     }`}
                     aria-label={`Listen to ${activeTrap.word}`}
                   >
@@ -793,7 +837,7 @@ function ConnectedWordsStage({
                       key={i}
                       className={
                         seg.diff
-                          ? 'bg-[#F0D5C8] text-[#6B2D1A] px-1 rounded-md underline decoration-[#C47E66] decoration-2 underline-offset-4'
+                          ? 'bg-terracotta/20 text-terracotta-ink px-1 rounded-md underline decoration-terracotta decoration-2 underline-offset-4'
                           : ''
                       }
                     >
@@ -801,13 +845,13 @@ function ConnectedWordsStage({
                     </span>
                   ))}
                 </div>
-                <p className="text-[14px] text-[#5D3F35] mt-2 leading-relaxed">{activeTrap.thai}</p>
+                <p className="text-[14px] text-terracotta-ink/90 mt-2 leading-relaxed">{activeTrap.thai}</p>
               </div>
             </div>
           </div>
 
           {word.trap_pair && (
-            <div className="rounded-2xl bg-paper border border-line px-4 py-3.5 flex items-start gap-2.5 text-[14px] text-[#4C443C] leading-relaxed">
+            <div className="rounded-2xl bg-paper border border-line px-4 py-3.5 flex items-start gap-2.5 text-[14px] text-ink-secondary leading-relaxed">
               <Sparkles className="w-4 h-4 text-accent shrink-0 mt-0.5" />
               <p>
                 <span className="font-semibold text-ink">
@@ -820,8 +864,8 @@ function ConnectedWordsStage({
         </section>
       ) : (
         word.trap_pair && (
-          <div className="rounded-2xl bg-[#FBF2DC]/70 border border-[#E6D19E] px-4 py-3.5 flex items-start gap-2.5 text-[14px] text-[#5D4616] leading-relaxed">
-            <AlertTriangle className="w-4 h-4 text-[#C99A45] shrink-0 mt-0.5" />
+          <div className="rounded-2xl bg-warning-soft border border-warning-border px-4 py-3.5 flex items-start gap-2.5 text-[14px] text-warning-ink leading-relaxed">
+            <AlertTriangle className="w-4 h-4 text-warning shrink-0 mt-0.5" />
             <p>
               <span className="font-semibold text-ink">
                 {lang === 'th' ? 'จุดหลอกที่ออกสอบบ่อย: ' : 'Exam Trap: '}
@@ -837,7 +881,7 @@ function ConnectedWordsStage({
       <section className="space-y-4">
         <div className="flex flex-wrap items-end justify-between gap-3">
           <div className="space-y-0.5">
-            <p className="text-xs font-semibold text-ink-secondary">
+            <p className="text-[11px] font-semibold uppercase tracking-[0.12em] text-ink-secondary/75">
               {lang === 'th' ? 'แผนภาพความสัมพันธ์' : 'Word Relationship Map'}
             </p>
             <h3 className="text-[18px] sm:text-[20px] font-semibold text-ink">
@@ -852,8 +896,8 @@ function ConnectedWordsStage({
             <p className="text-[13px] text-ink-secondary">
               {mode === 'explore'
                 ? lang === 'th'
-                  ? 'แตะการ์ดเพื่อฟังเสียงและดูเส้นเชื่อม'
-                  : 'Tap a card to listen and see its link'
+                  ? 'แตะการ์ดเพื่อฟังเสียงและดึงเส้นเชื่อม • แตะซ้ำใบเดิมเพื่อพลิกดูคำอธิบาย'
+                  : 'Tap a card to connect & listen • Tap again to flip for notes'
                 : lang === 'th'
                 ? 'เลือกหมวดให้ตรงกับคำที่กำหนดเพื่อพลิกเปิดเฉลยทีละใบ'
                 : 'Pick the matching relation to reveal each card'}
@@ -910,7 +954,7 @@ function ConnectedWordsStage({
                       key={c.idx}
                       d={c.d}
                       fill="none"
-                      stroke={c.active ? c.color : '#D3C6B4'}
+                      stroke={c.active ? c.color : 'var(--border-strong)'}
                       strokeWidth={c.active ? 2.2 : 1.25}
                       strokeDasharray={c.active ? '6 5' : '3 5'}
                       strokeLinecap="round"
@@ -923,7 +967,7 @@ function ConnectedWordsStage({
 
               <div className="relative z-10 grid grid-cols-1 md:grid-cols-11 gap-4 items-center">
                 <div className="md:col-span-4 space-y-2.5 order-2 md:order-1">
-                  <div className="px-1 text-xs font-semibold text-[#648B73]">
+                  <div className="px-1 text-[11px] font-semibold uppercase tracking-[0.1em] text-success">
                     {lang === 'th' ? 'กลุ่มความหมายเดียวกัน (≈ / +)' : 'Related & Family (≈ / +)'}
                   </div>
                   {leftItems.length > 0 ? (
@@ -940,20 +984,20 @@ function ConnectedWordsStage({
                 <div className="md:col-span-3 flex flex-col items-center justify-center order-1 md:order-2 py-2">
                   <div
                     ref={hubRef}
-                    className="rounded-[20px] bg-ink text-surface px-5 py-5 text-center w-full max-w-[210px] space-y-1.5 shadow-[0_12px_28px_-14px_rgba(33,29,26,0.45)]"
+                    className="rounded-[20px] bg-[#161310] text-[#FAF6F0] border border-[#C99A45]/40 px-5 py-5 text-center w-full max-w-[210px] space-y-1.5 shadow-[0_12px_28px_-14px_rgba(0,0,0,0.45)]"
                   >
-                    <div className="text-xs text-[#E5C69A]">
+                    <div className="text-[11px] uppercase tracking-[0.12em] text-[#E5C69A]">
                       {word.pos}
                     </div>
                     <div className="font-editorial text-[28px] leading-tight break-words">
                       {word.word}
                     </div>
-                    <div className="text-[13px] text-line-strong line-clamp-2">{word.thai}</div>
+                    <div className="text-[13px] text-[#D3C6B4] line-clamp-2">{word.thai}</div>
                   </div>
                 </div>
 
                 <div className="md:col-span-4 space-y-2.5 order-3">
-                  <div className="px-1 text-xs font-semibold text-[#C47E66]">
+                  <div className="px-1 text-[11px] font-semibold uppercase tracking-[0.1em] text-terracotta">
                     {lang === 'th' ? 'ขั้วตรงข้าม & คำลวง (≠ / !)' : 'Opposites & Traps (≠ / !)'}
                   </div>
                   {rightItems.length > 0 ? (
@@ -999,12 +1043,12 @@ function ConnectedWordsStage({
         ) : (
           <div className="curio-fade-slide space-y-4">
             {allSorted ? (
-              <div className="curio-success-pop rounded-[20px] bg-[#EAF3ED] border border-[#C6DDD0] p-6 text-center space-y-3">
-                <span className="inline-flex items-center gap-1.5 text-xs font-semibold px-3 py-1 rounded-full bg-surface text-[#355A44] border border-[#C6DDD0]">
-                  <CheckCircle2 className="w-3.5 h-3.5 text-[#648B73]" />
+              <div className="curio-success-pop rounded-[20px] bg-success-soft border border-success-border p-6 text-center space-y-3">
+                <span className="inline-flex items-center gap-1.5 text-xs font-semibold px-3 py-1 rounded-full bg-surface text-success-ink border border-success-border">
+                  <CheckCircle2 className="w-3.5 h-3.5 text-success" />
                   <span>{lang === 'th' ? 'แยกความสัมพันธ์ครบทุกคำแล้ว' : 'All Words Sorted'}</span>
                 </span>
-                <p className="text-[14px] text-[#2D4B39]">
+                <p className="text-[14px] text-success-ink">
                   {lang === 'th'
                     ? sortMistakes === 0
                       ? `ยอดเยี่ยม! แยกครบทั้ง ${nodes.length} คำโดยไม่พลาดเลย`
@@ -1039,7 +1083,7 @@ function ConnectedWordsStage({
                         ? `เทียบกับ "${word.word}" — คำด้านล่างสัมพันธ์กันแบบไหน?`
                         : `Compared with "${word.word}" — how does this word relate?`}
                     </span>
-                    <span className="font-mono text-ink-secondary">
+                    <span className="font-mono text-ink-secondary/75">
                       {solvedCount}/{nodes.length}
                     </span>
                   </div>
@@ -1076,7 +1120,7 @@ function ConnectedWordsStage({
                           onClick={() => handleSortGuess(rel)}
                           className={`py-2.5 px-3 rounded-xl text-[13px] font-medium flex items-center justify-center gap-1.5 cursor-pointer transition ${
                             isWrong
-                              ? 'curio-gentle-shake bg-[#F8ECEA] border border-[#BB6C65] text-[#7D3A34]'
+                              ? 'curio-gentle-shake bg-error-soft border border-error-border text-error-ink'
                               : 'btn-secondary'
                           }`}
                         >
@@ -1119,7 +1163,7 @@ function ConnectedWordsStage({
                             : 'bg-surface-muted/60 border-line hover:border-line-strong'
                         }`}
                       >
-                        <span className="text-xs font-medium text-ink-secondary">
+                        <span className="text-[11px] font-medium text-ink-secondary">
                           {isCurrent
                             ? lang === 'th'
                               ? 'กำลังทาย'
@@ -1137,7 +1181,7 @@ function ConnectedWordsStage({
                         className={`curio-flip-face curio-flip-back absolute inset-0 rounded-2xl border p-3.5 flex flex-col justify-between bg-surface ${style.border}`}
                       >
                         <span
-                          className={`inline-flex items-center gap-1 self-start text-xs font-medium px-2 py-0.5 rounded-full ${style.pill}`}
+                          className={`inline-flex items-center gap-1 self-start text-[11px] font-medium px-2 py-0.5 rounded-full ${style.pill}`}
                         >
                           <span>{style.symbol}</span>
                           <span>{lang === 'th' ? style.labelTh : style.labelEn}</span>
@@ -1164,7 +1208,6 @@ function ConnectedWordsStage({
 export default function CurioHome() {
   const supabaseUrl = process.env.NEXT_PUBLIC_SUPABASE_URL ?? '';
   const supabaseKey = process.env.NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY ?? '';
-  
 
   const envMissing =
     !supabaseUrl ||
@@ -1184,7 +1227,7 @@ export default function CurioHome() {
     () => false
   );
 
-  const [lang, setLang] = useLang();
+  const [lang, setLang] = useState<LangMode>('th');
   const [accent, setAccent] = useState<AccentMode>('us');
   const [speakingText, setSpeakingText] = useState<string | null>(null);
   const [speakingPair, setSpeakingPair] = useState<boolean>(false);
@@ -1195,6 +1238,7 @@ export default function CurioHome() {
   const [activeExam, setActiveExam] = useState<ExamTrack>('TGAT1');
   const [urgencyPack, setUrgencyPack] = useState<UrgencyPackKey>('all');
   const [activeTab, setActiveTab] = useState<TabKey>('map');
+  const [activeLens, setActiveLens] = useState<CardLens>('traps');
   const [vaultSubTab, setVaultSubTab] = useState<VaultSubTab>('collection');
 
   const [words, setWords] = useState<VocabItem[]>([]);
@@ -1204,7 +1248,7 @@ export default function CurioHome() {
   const [selectedWordId, setSelectedWordId] = useState<string | null>(null);
   const [inlineChoice, setInlineChoice] = useState<number | null>(null);
 
-  const [curiosityMode, setCuriosityMode] = useState<boolean>(false);
+  const [curiosityMode, setCuriosityMode] = useState<boolean>(true);
   const [revealedIds, setRevealedIds] = useState<string[]>([]);
 
   const [vaultIds, setVaultIds] = useState<string[]>([]);
@@ -1222,7 +1266,6 @@ export default function CurioHome() {
   const [quizLogs, setQuizLogs] = useState<QuizLog[]>([]);
   const [ticketSerial, setTicketSerial] = useState('CU-001');
   const [timeLeft, setTimeLeft] = useState(60);
-  const [dailyOpen, setDailyOpen] = useState(false);
   const [copied, setCopied] = useState(false);
   const [savedPng, setSavedPng] = useState(false);
 
@@ -1235,6 +1278,20 @@ export default function CurioHome() {
       if (speechSupported) window.speechSynthesis.cancel();
     };
   }, [speechSupported]);
+
+  const pickBestVoice = useCallback((synth: SpeechSynthesis, chosenAccent: AccentMode) => {
+    const targetLang = chosenAccent === 'uk' ? 'en-GB' : 'en-US';
+    const voices = synth.getVoices();
+    return (
+      voices.find(
+        (v) =>
+          v.lang.toLowerCase() === targetLang.toLowerCase() &&
+          /samantha|daniel|google|natural|enhanced/i.test(v.name)
+      ) ??
+      voices.find((v) => v.lang.toLowerCase() === targetLang.toLowerCase()) ??
+      voices.find((v) => v.lang.toLowerCase().startsWith('en'))
+    );
+  }, []);
 
   const speakWord = useCallback(
     (text: string, chosenAccent: AccentMode = accent) => {
@@ -1251,7 +1308,7 @@ export default function CurioHome() {
       const targetLang = chosenAccent === 'uk' ? 'en-GB' : 'en-US';
       const utter = new SpeechSynthesisUtterance(text);
       utter.lang = targetLang;
-      utter.rate = 1.0;
+      utter.rate = 0.92;
 
       const matched = pickBestVoice(synth, chosenAccent);
       if (matched) utter.voice = matched;
@@ -1262,7 +1319,7 @@ export default function CurioHome() {
 
       synth.speak(utter);
     },
-    [accent, speechSupported]
+    [accent, pickBestVoice, speechSupported]
   );
 
   const speakPair = (firstWord: string, secondWord: string) => {
@@ -1281,7 +1338,7 @@ export default function CurioHome() {
 
     const u1 = new SpeechSynthesisUtterance(firstWord);
     u1.lang = targetLang;
-    u1.rate = 0.98;
+    u1.rate = 0.9;
     if (matched) u1.voice = matched;
 
     u1.onstart = () => setSpeakingText(firstWord);
@@ -1289,7 +1346,7 @@ export default function CurioHome() {
       pairTimerRef.current = window.setTimeout(() => {
         const u2 = new SpeechSynthesisUtterance(secondWord);
         u2.lang = targetLang;
-        u2.rate = 0.98;
+        u2.rate = 0.9;
         if (matched) u2.voice = matched;
         u2.onstart = () => setSpeakingText(secondWord);
         u2.onend = () => {
@@ -1445,13 +1502,6 @@ export default function CurioHome() {
     setRevealedIds((prev) => prev.filter((x) => x !== id));
   };
 
-  // return focus to the opener when the modal closes
-  useEffect(() => {
-    if (!showUnlockModal) return;
-    const opener = document.activeElement as HTMLElement | null;
-    return () => opener?.focus();
-  }, [showUnlockModal]);
-
   useEffect(() => {
     if (activeTab !== 'map' || showUnlockModal || !currentWord) return;
 
@@ -1474,6 +1524,7 @@ export default function CurioHome() {
           const next = (currentIdx + 1) % examWords.length;
           setSelectedWordId(examWords[next].id);
           setInlineChoice(null);
+          setActiveLens('traps');
         }
       } else if (e.key === 'ArrowLeft') {
         e.preventDefault();
@@ -1481,6 +1532,7 @@ export default function CurioHome() {
           const prev = (currentIdx - 1 + examWords.length) % examWords.length;
           setSelectedWordId(examWords[prev].id);
           setInlineChoice(null);
+          setActiveLens('traps');
         }
       } else if (e.code === 'Space' && curiosityMode) {
         if (target && target.tagName === 'BUTTON') return;
@@ -1501,7 +1553,7 @@ export default function CurioHome() {
   }, [activeTab, showUnlockModal, currentWord, examWords, currentIdx, curiosityMode, revealedIds, speechSupported, speakWord]);
 
   useEffect(() => {
-    if (activeTab !== 'quiz' || studyMode !== 'sprint' || quizDone || dailyOpen || words.length === 0) {
+    if (activeTab !== 'quiz' || studyMode !== 'sprint' || quizDone || words.length === 0) {
       return;
     }
     const timer = setInterval(() => {
@@ -1514,7 +1566,7 @@ export default function CurioHome() {
       });
     }, 1000);
     return () => clearInterval(timer);
-  }, [activeTab, studyMode, quizDone, dailyOpen, words.length]);
+  }, [activeTab, studyMode, quizDone, words.length]);
 
   const handleToggleStudyMode = () => {
     setStudyMode((m) => (m === 'cozy' ? 'sprint' : 'cozy'));
@@ -1525,11 +1577,13 @@ export default function CurioHome() {
     setActiveExam(exam);
     setSelectedWordId(null);
     setInlineChoice(null);
+    setActiveLens('traps');
   };
 
   const handleSelectWord = (id: string) => {
     setSelectedWordId(id);
     setInlineChoice(null);
+    setActiveLens('traps');
   };
 
   const stepWord = (delta: number) => {
@@ -1549,7 +1603,6 @@ export default function CurioHome() {
   };
 
   const startQuiz = () => {
-    setDailyOpen(false);
     setQuizIdx(0);
     setQuizChoice(null);
     setQuizScore(0);
@@ -1874,7 +1927,7 @@ export default function CurioHome() {
           }`}
           aria-label={`Listen to ${wordText}`}
         >
-          <Volume2 className={`w-3.5 h-3.5 ${isPlaying ? 'animate-pulse text-accent-soft' : 'text-accent'}`} />
+          <Volume2 className={`w-3.5 h-3.5 ${isPlaying ? 'animate-pulse text-accent' : 'text-accent'}`} />
           <span>{lang === 'th' ? 'ฟังเสียง' : 'Listen'}</span>
         </button>
         <button
@@ -1885,7 +1938,7 @@ export default function CurioHome() {
             setAccent(nextAccent);
             speakWord(wordText, nextAccent);
           }}
-          className="px-2.5 py-1 rounded-full text-xs font-semibold text-ink-secondary hover:text-ink transition cursor-pointer"
+          className="px-2.5 py-1 rounded-full text-[11px] font-semibold tracking-wider text-ink-secondary hover:text-ink transition cursor-pointer"
           title={lang === 'th' ? 'สลับสำเนียง US / UK' : 'Switch US / UK accent'}
         >
           {accent.toUpperCase()}
@@ -1898,8 +1951,8 @@ export default function CurioHome() {
     return (
       <main className="min-h-screen bg-paper text-ink flex items-center justify-center p-6">
         <div className="curio-panel max-w-md w-full rounded-[20px] p-6 space-y-3">
-          <div className="flex items-center gap-2 text-[#83422D] font-semibold">
-            <AlertTriangle className="w-5 h-5 text-[#C47E66]" />
+          <div className="flex items-center gap-2 text-terracotta-ink font-semibold">
+            <AlertTriangle className="w-5 h-5 text-terracotta" />
             <span>ยังไม่ได้ใส่คีย์ Supabase ในไฟล์ .env.local</span>
           </div>
           <p className="text-[14px] text-ink-secondary leading-relaxed">
@@ -1922,7 +1975,7 @@ export default function CurioHome() {
       <header className="sticky top-0 z-30 bg-paper/92 backdrop-blur-md border-b border-line">
         <div className="max-w-[1160px] mx-auto px-4 sm:px-6 lg:px-8 h-16 flex items-center justify-between gap-2">
           <div className="flex items-center gap-3 min-w-0">
-            <div className="w-8 h-8 rounded-[10px] bg-ink text-accent-soft flex items-center justify-center shrink-0">
+            <div className="w-8 h-8 rounded-[10px] bg-ink text-surface flex items-center justify-center shrink-0">
               <span className="font-editorial text-[20px] leading-none">C</span>
             </div>
             <div className="flex items-baseline gap-2.5 min-w-0">
@@ -1944,26 +1997,20 @@ export default function CurioHome() {
               <span className="tabular-nums">{streak}</span>
             </div>
 
-            <details className="relative">
-              <summary
-                className="h-8 w-8 rounded-full bg-surface border border-line inline-flex items-center justify-center"
-                aria-label={lang === 'th' ? 'ตั้งค่า' : 'Settings'}
-              >
-                <SlidersHorizontal className="w-4 h-4" />
-              </summary>
-              <div className="absolute right-0 top-full mt-2 z-50 flex flex-col gap-2 p-2 min-w-40 rounded-2xl bg-surface border border-line shadow-lg">
+            <ThemeSwitcher />
+
             <button
               type="button"
               onClick={handleToggleStudyMode}
               className={`h-8 px-2.5 sm:px-3 rounded-full text-xs font-medium inline-flex items-center gap-1.5 cursor-pointer transition ${
                 studyMode === 'sprint'
-                  ? 'bg-[#F8EDE8] border border-[#E5C6B8] text-[#83422D]'
+                  ? 'bg-terracotta-soft border border-terracotta-border text-terracotta-ink'
                   : 'bg-surface border border-line text-ink-secondary hover:text-ink hover:border-line-strong'
               }`}
               title={lang === 'th' ? 'สลับโหมดสบาย / สปรินต์ 60 วินาที' : 'Toggle Cozy / Sprint 60s mode'}
             >
               <Clock className="w-3.5 h-3.5 shrink-0" />
-              <span>
+              <span className="hidden sm:inline">
                 {studyMode === 'cozy'
                   ? lang === 'th'
                     ? 'โหมดสบาย'
@@ -1972,23 +2019,21 @@ export default function CurioHome() {
                   ? 'สปรินต์ 60วิ'
                   : 'Sprint 60s'}
               </span>
-                          </button>
+              <span className="sm:hidden">{studyMode === 'cozy' ? (lang === 'th' ? 'สบาย' : 'Cozy') : '60s'}</span>
+            </button>
 
             <button
               type="button"
               onClick={() => setLargeText((v) => !v)}
               className={`h-8 px-2.5 rounded-full text-xs font-medium border cursor-pointer transition ${
                 largeText
-                  ? 'bg-accent-soft border-[#D8BE95] text-[#6B4D27]'
+                  ? 'bg-accent-soft border-accent-border text-accent-ink'
                   : 'bg-surface border-line text-ink-secondary hover:text-ink'
               }`}
               title={lang === 'th' ? 'ปรับขนาดตัวหนังสือ ปกติ / ใหญ่' : 'Toggle text size'}
             >
               {largeText ? 'A+' : 'A'}
             </button>
-
-              </div>
-            </details>
 
             <button
               type="button"
@@ -2046,13 +2091,13 @@ export default function CurioHome() {
                     active ? 'text-ink' : 'text-ink-secondary hover:text-ink'
                   }`}
                 >
-                  <Icon className={`w-4 h-4 ${active ? 'text-accent' : 'text-ink-secondary'}`} />
+                  <Icon className={`w-4 h-4 ${active ? 'text-accent' : 'text-ink-secondary/75'}`} />
                   <span>{lang === 'th' ? tab.th : tab.en}</span>
                   {tab.badge !== null && (
                     <span
-                      className={`text-xs px-2 py-0.5 rounded-full tabular-nums ${
+                      className={`text-[11px] px-2 py-0.5 rounded-full tabular-nums ${
                         tab.key === 'revenge'
-                          ? 'bg-[#FBF2DC] text-[#835E1B]'
+                          ? 'bg-warning-soft text-warning-ink'
                           : 'bg-surface-muted text-ink-secondary'
                       }`}
                     >
@@ -2090,14 +2135,14 @@ export default function CurioHome() {
                 setActiveTab(tab.key);
                 if (tab.key === 'quiz') startQuiz();
               }}
-              className={`relative flex flex-col items-center justify-center gap-1 min-h-[52px] rounded-xl text-xs font-medium transition cursor-pointer ${
+              className={`relative flex flex-col items-center justify-center gap-1 min-h-[52px] rounded-xl text-[11px] font-medium transition cursor-pointer ${
                 active ? 'text-ink bg-paper' : 'text-ink-secondary'
               }`}
             >
               <div className="relative">
                 <Icon className={`w-[18px] h-[18px] ${active ? 'text-accent' : ''}`} />
                 {tab.count > 0 && (
-                  <span className="absolute -top-1.5 -right-2.5 min-w-[16px] h-4 px-1 rounded-full bg-ink text-surface text-xs font-semibold flex items-center justify-center tabular-nums">
+                  <span className="absolute -top-1.5 -right-2.5 min-w-[16px] h-4 px-1 rounded-full bg-ink text-surface text-[10px] font-semibold flex items-center justify-center tabular-nums">
                     {tab.count}
                   </span>
                 )}
@@ -2110,8 +2155,8 @@ export default function CurioHome() {
 
       <main className="max-w-[1160px] mx-auto px-4 sm:px-6 lg:px-8 pt-6 pb-28 md:py-10">
         {errorMsg && (
-          <div className="mb-6 rounded-2xl bg-[#F8ECEA] border border-[#E6C7C3] px-5 py-4 flex items-start gap-3 text-[14px] text-[#7D3A34]">
-            <AlertTriangle className="w-5 h-5 text-[#BB6C65] shrink-0 mt-0.5" />
+          <div className="mb-6 rounded-2xl bg-error-soft border border-error-border px-5 py-4 flex items-start gap-3 text-[14px] text-error-ink">
+            <AlertTriangle className="w-5 h-5 text-error shrink-0 mt-0.5" />
             <div>
               <p className="font-semibold">
                 {lang === 'th' ? 'ดึงข้อมูลคำศัพท์จาก Supabase ไม่สำเร็จ' : 'Failed to load vocabulary from Supabase'}
@@ -2121,592 +2166,193 @@ export default function CurioHome() {
           </div>
         )}
 
-        {loading && <Skeleton label={lang === 'th' ? 'กำลังจัดเตรียมคลังคำศัพท์' : 'Preparing your vocabulary'} />}
+        {loading && (
+          <div className="curio-panel rounded-[20px] p-14 text-center space-y-3">
+            <div className="w-8 h-8 rounded-full border-2 border-line border-t-accent animate-spin mx-auto" />
+            <p className="text-[14px] text-ink-secondary">
+              {lang === 'th' ? 'กำลังจัดเตรียมคลังคำศัพท์ Curio...' : 'Preparing your Curio vocabulary archive...'}
+            </p>
+          </div>
+        )}
 
         {/* TAB 1: WORD EXPLORER */}
         {!loading && activeTab === 'map' && (
-          <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 lg:gap-8 items-start">
-            <aside className="lg:col-span-4 xl:col-span-3 space-y-6 lg:sticky lg:top-[128px]">
-              <div className="space-y-2.5">
-                <div className="flex items-center justify-between">
-                  <span className="text-xs font-semibold text-ink-secondary">
-                    {lang === 'th' ? 'เลือกชุดข้อสอบ' : 'Exam Track'}
-                  </span>
-                  <button
-                    type="button"
-                    onClick={() => setCuriosityMode((v) => !v)}
-                    className={`inline-flex items-center gap-1 text-xs font-medium px-2.5 py-1 rounded-full border transition cursor-pointer ${
-                      curiosityMode
-                        ? 'bg-accent-soft/70 border-[#DFCAA8] text-[#6B4D27]'
-                        : 'bg-surface border-line text-ink-secondary'
-                    }`}
-                  >
-                    {curiosityMode ? <EyeOff className="w-3 h-3" /> : <Eye className="w-3 h-3" />}
-                    <span>
-                      {curiosityMode
-                        ? lang === 'th'
-                          ? 'ทายก่อนเปิด'
-                          : 'Curiosity On'
-                        : lang === 'th'
-                        ? 'เปิดเฉลยเลย'
-                        : 'Show All'}
+          <>
+            <GrowthHubBar
+              words={words}
+              activeExam={activeExam}
+              urgencyPack={urgencyPack}
+              onChangePack={(pack) => {
+                setUrgencyPack(pack);
+                setSelectedWordId(null);
+                setInlineChoice(null);
+              }}
+              progress={progress}
+              solvedIds={solvedIds}
+              today={today}
+              lang={lang}
+              supabase={supabase}
+              onRecordDailyAnswer={(wordId, word, exam, correct) => {
+                recordAnswer(wordId, correct);
+                appendQuizLogs([
+                  { id: wordId, word, exam, correct, timestamp: new Date().toISOString() },
+                ]);
+              }}
+            />
+
+            <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 lg:gap-8 items-start">
+              <aside className="lg:col-span-4 xl:col-span-3 space-y-6 lg:sticky lg:top-[128px]">
+                <div className="space-y-2.5">
+                  <div className="flex items-center justify-between">
+                    <span className="text-[11px] font-semibold uppercase tracking-[0.12em] text-ink-secondary/75">
+                      {lang === 'th' ? 'เลือกชุดข้อสอบ' : 'Exam Track'}
                     </span>
-                  </button>
-                </div>
-
-                <div className="grid grid-cols-3 p-1 rounded-[14px] bg-surface-muted border border-line">
-                  {EXAMS.map((ex) => {
-                    const active = activeExam === ex.key;
-                    return (
-                      <button
-                        key={ex.key}
-                        type="button"
-                        onClick={() => handleSelectExam(ex.key)}
-                        className={`py-2 px-2 rounded-[10px] text-[13px] font-semibold transition cursor-pointer ${
-                          active
-                            ? 'bg-surface text-ink shadow-[0_1px_2px_rgba(33,29,26,0.08)]'
-                            : 'text-ink-secondary hover:text-ink'
-                        }`}
-                      >
-                        {ex.label}
-                      </button>
-                    );
-                  })}
-                </div>
-                <p className="text-[13px] text-ink-secondary px-0.5">
-                  {lang === 'th' ? activeExamMeta.subTh : activeExamMeta.subEn}
-                </p>
-              </div>
-
-              {words.length > 0 && (
-                <div className="space-y-2 pb-5 border-b border-line">
-                  <div className="flex items-baseline justify-between text-[13px]">
-                    <span className="text-ink-secondary">
-                      {lang === 'th' ? 'ความคืบหน้าการฝึก' : 'Learning Progress'}
-                    </span>
-                    <span className="font-semibold text-ink tabular-nums">
-                      {collectedCount}/{words.length}{' '}
-                      <span className="text-ink-secondary font-normal">({progressPct}%)</span>
-                    </span>
-                  </div>
-                  <div className="h-1.5 w-full rounded-full bg-surface-muted overflow-hidden">
-                    <div
-                      className="h-full bg-[#648B73] rounded-full transition-all duration-300"
-                      style={{ width: `${progressPct}%` }}
-                    />
-                  </div>
-                </div>
-              )}
-
-              <div className="space-y-2.5">
-                <div className="flex items-center justify-between gap-2 px-0.5">
-                  <span className="text-xs font-semibold text-ink-secondary">
-                    {lang === 'th'
-                      ? `สารบัญคำศัพท์ (${examWords.length})`
-                      : `Word Index (${examWords.length})`}
-                  </span>
-                  <UrgencyPackPicker
-                  words={words}
-                  activeExam={activeExam}
-                  urgencyPack={urgencyPack}
-                  onChangePack={(pack) => {
-                    setUrgencyPack(pack);
-                    setSelectedWordId(null);
-                    setInlineChoice(null);
-                  }}
-                  progress={progress}
-                  solvedIds={solvedIds}
-                  today={today}
-                  lang={lang}
-                />
-                </div>
-
-                <div className="flex lg:flex-col gap-2 lg:gap-1 overflow-x-auto lg:overflow-visible pb-1 lg:pb-0 -mx-1 px-1 lg:mx-0 lg:px-0">
-                  {examWords.map((item, idx) => {
-                    const selected = currentWord?.id === item.id;
-                    const saved = vaultIds.includes(item.id);
-                    const tier = getStampTier(item.id, progress.cards[item.id], today, solvedIds);
-                    const needsRevenge =
-                      progress.cards[item.id] && statusOf(progress.cards[item.id], today) !== 'mastered';
-                    const itemRevealed = !curiosityMode || revealedIds.includes(item.id);
-
-                    return (
-                      <button
-                        key={item.id}
-                        type="button"
-                        onClick={() => handleSelectWord(item.id)}
-                        className={`shrink-0 lg:shrink lg:w-full text-left rounded-[14px] px-3.5 py-3 transition cursor-pointer flex items-center justify-between gap-3 border ${
-                          selected
-                            ? 'bg-surface border-line-strong shadow-[0_1px_2px_rgba(33,29,26,0.06)]'
-                            : 'bg-transparent border-transparent hover:bg-surface-muted/60'
-                        }`}
-                      >
-                        <div className="flex items-start gap-2.5 min-w-0">
-                          <span
-                            className={`mt-1.5 w-2 h-2 rounded-full shrink-0 ${
-                              tier === 'gold'
-                                ? 'bg-ink'
-                                : tier === 'emerald' || tier === 'bronze'
-                                ? 'bg-[#648B73]'
-                                : needsRevenge
-                                ? 'bg-[#C99A45]'
-                                : 'bg-line-strong'
-                            }`}
-                          />
-                          <div className="min-w-0">
-                            <div className="flex items-baseline gap-2">
-                              <span className="text-xs font-mono text-ink-secondary">
-                                {String(idx + 1).padStart(2, '0')}
-                              </span>
-                              <span
-                                className={`font-editorial text-[20px] leading-tight truncate ${
-                                  selected ? 'text-ink' : 'text-[#4C443C]'
-                                }`}
-                              >
-                                {item.word}
-                              </span>
-                            </div>
-                            <p className="hidden lg:block text-[12px] text-ink-secondary mt-0.5 truncate">
-                              {itemRevealed
-                                ? item.thai
-                                : lang === 'th'
-                                ? 'แตะเพื่อเปิดเฉลย'
-                                : 'Tap to reveal'}
-                            </p>
-                          </div>
-                        </div>
-
-                        {saved && (
-                          <Bookmark className="w-3.5 h-3.5 fill-accent text-accent shrink-0" />
-                        )}
-                      </button>
-                    );
-                  })}
-                </div>
-              </div>
-
-              <div className="hidden lg:block rounded-[16px] bg-surface-muted/60 border border-line p-4 space-y-3">
-                <div className="flex items-center justify-between gap-2">
-                  <span className="text-[12px] font-semibold text-ink">
-                    {lang === 'th' ? `ชุดเพิ่มเติม ${activeExam}` : `More in ${activeExam}`}
-                  </span>
-                  <span className="text-xs font-semibold px-2 py-0.5 rounded-full bg-accent-soft text-[#6B4D27]">
-                    Pro
-                  </span>
-                </div>
-                <div className="flex flex-wrap gap-1.5">
-                  {PRO_PREVIEWS[activeExam].map((w) => (
                     <button
-                      key={w}
                       type="button"
-                      onClick={() => setShowUnlockModal(true)}
-                      className="inline-flex items-center gap-1 text-xs px-2.5 py-1 rounded-full bg-surface border border-line text-ink-secondary hover:border-accent hover:text-ink transition cursor-pointer"
+                      onClick={() => setCuriosityMode((v) => !v)}
+                      className={`inline-flex items-center gap-1 text-[11px] font-medium px-2.5 py-1 rounded-full border transition cursor-pointer ${
+                        curiosityMode
+                          ? 'bg-accent-soft border-accent-border text-accent-ink'
+                          : 'bg-surface border-line text-ink-secondary'
+                      }`}
                     >
-                      <Lock className="w-2.5 h-2.5 text-ink-secondary" />
-                      <span>{w}</span>
+                      {curiosityMode ? <EyeOff className="w-3 h-3" /> : <Eye className="w-3 h-3" />}
+                      <span>
+                        {curiosityMode
+                          ? lang === 'th'
+                            ? 'ทายก่อนเปิด'
+                            : 'Curiosity On'
+                          : lang === 'th'
+                          ? 'เปิดเฉลยเลย'
+                          : 'Show All'}
+                      </span>
                     </button>
-                  ))}
+                  </div>
+
+                  <div className="grid grid-cols-3 p-1 rounded-[14px] bg-surface-muted border border-line">
+                    {EXAMS.map((ex) => {
+                      const active = activeExam === ex.key;
+                      return (
+                        <button
+                          key={ex.key}
+                          type="button"
+                          onClick={() => handleSelectExam(ex.key)}
+                          className={`py-2 px-2 rounded-[10px] text-[13px] font-semibold transition cursor-pointer ${
+                            active
+                              ? 'bg-surface text-ink shadow-xs'
+                              : 'text-ink-secondary hover:text-ink'
+                          }`}
+                        >
+                          {ex.label}
+                        </button>
+                      );
+                    })}
+                  </div>
+                  <p className="text-[13px] text-ink-secondary px-0.5">
+                    {lang === 'th' ? activeExamMeta.subTh : activeExamMeta.subEn}
+                  </p>
                 </div>
-                <Link
-                  href="/pro"
-                  className="inline-block text-[12px] font-medium text-[#6B4D27] hover:underline"
-                >
-                  {lang === 'th' ? 'เปิดห้องแล็บ Curio Pro →' : 'Explore Curio Pro Lab →'}
-                </Link>
-              </div>
-            </aside>
 
-            <div className="lg:col-span-8 xl:col-span-9 space-y-6 min-w-0">
-              {currentWord ? (
-                !isRevealed ? (
-                  <section
-                    onClick={() => revealWord(currentWord.id)}
-                    role="button"
-                    tabIndex={0}
-                    onKeyDown={(e) => {
-                      if (e.key === 'Enter' || e.key === ' ') {
-                        e.preventDefault();
-                        revealWord(currentWord.id);
-                      }
-                    }}
-                    className="curio-panel group rounded-[24px] p-8 sm:p-12 lg:p-14 text-center space-y-7 transition hover:border-line-strong cursor-pointer"
-                  >
-                    <div className="flex items-center justify-center gap-2.5 text-[12px] text-ink-secondary flex-wrap">
-                      <span className="font-semibold px-3 py-0.5 rounded-full bg-accent-soft text-[#6B4D27]">
-                        {currentWord.exam}
+                {words.length > 0 && (
+                  <div className="space-y-2 pb-5 border-b border-line">
+                    <div className="flex items-baseline justify-between text-[13px]">
+                      <span className="text-ink-secondary">
+                        {lang === 'th' ? 'ความคืบหน้าการฝึก' : 'Learning Progress'}
                       </span>
-                      <span className="text-line-strong">/</span>
-                      <span className="font-mono text-ink-secondary">
-                        {String(currentIdx + 1).padStart(2, '0')} of {String(examWords.length).padStart(2, '0')}
-                      </span>
-                      {currentWord.ipa && (
-                        <>
-                          <span className="text-line-strong">/</span>
-                          <span className="text-ink-secondary">{currentWord.ipa}</span>
-                        </>
-                      )}
-                    </div>
-
-                    <div className="space-y-3 py-2">
-                      <h2 className="font-editorial text-[48px] sm:text-[60px] lg:text-[72px] leading-[1.04] tracking-tight text-ink">
-                        {currentWord.word}
-                      </h2>
-                      <div className="flex items-center justify-center gap-3 flex-wrap">
-                        <span className="font-editorial italic text-[18px] text-ink-secondary">
-                          {currentWord.pos}
-                        </span>
-                        {renderAudioControl(currentWord.word, true)}
-                      </div>
-                    </div>
-
-                    <div className="max-w-lg mx-auto rounded-[18px] bg-paper border border-line px-6 py-5 space-y-1.5">
-                      <p className="text-xs font-semibold text-accent-ink">
-                        {lang === 'th' ? 'ชวนคิดก่อนเปิดเฉลย' : 'Curiosity Check'}
-                      </p>
-                      <p className="text-[15px] sm:text-[16px] text-ink leading-relaxed">
-                        {getCuriosityHook(currentWord, lang)}
-                      </p>
-                    </div>
-
-                    <div className="pt-1">
-                      <span className="btn-primary inline-flex items-center gap-2 px-6 py-3 rounded-xl text-[14px] font-medium">
-                        <Sparkles className="w-4 h-4 text-accent-soft" />
-                        <span>
-                          {lang === 'th'
-                            ? 'คลี่ความหมายและจุดเปรียบเทียบ'
-                            : 'Reveal meaning & trap analysis'}
-                        </span>
+                      <span className="font-semibold text-ink tabular-nums">
+                        {collectedCount}/{words.length}{' '}
+                        <span className="text-ink-secondary font-normal">({progressPct}%)</span>
                       </span>
                     </div>
-                  </section>
-                ) : (
-                  <article id="word-card" className="curio-fade-slide curio-panel rounded-[24px] overflow-hidden scroll-mt-32">
-                    <div className="px-6 pt-6 pb-0 sm:px-8 sm:pt-8 lg:px-10 lg:pt-10 space-y-6">
-                      <div className="flex flex-wrap items-center justify-between gap-3">
-                        <div className="flex items-center gap-2.5 flex-wrap">
-                          <span className="text-[12px] font-semibold px-3 py-0.5 rounded-full bg-accent-soft text-[#6B4D27]">
-                            {currentWord.exam}
-                          </span>
-                          {(() => {
-                            const tier = getStampTier(
-                              currentWord.id,
-                              progress.cards[currentWord.id],
-                              today,
-                              solvedIds
-                            );
-                            if (tier === 'none') return null;
-                            const m = STAMP_META[tier];
-                            return (
-                              <span
-                                className={`inline-flex items-center gap-1 text-xs font-medium px-2.5 py-0.5 rounded-full ${m.badgeCls}`}
-                              >
-                                <Award className="w-3 h-3" />
-                                <span>{m[lang]}</span>
-                              </span>
-                            );
-                          })()}
-                          {currentWord.ipa && (
-                            <span className="text-[13px] text-ink-secondary">
-                              {currentWord.ipa}
-                            </span>
-                          )}
-                          {renderAudioControl(currentWord.word)}
-                        </div>
+                    <div className="h-1.5 w-full rounded-full bg-surface-muted overflow-hidden">
+                      <div
+                        className="h-full bg-success rounded-full transition-all duration-300"
+                        style={{ width: `${progressPct}%` }}
+                      />
+                    </div>
+                  </div>
+                )}
 
-                        <div className="flex items-center gap-2">
-                          {curiosityMode && (
-                            <button
-                              type="button"
-                              onClick={() => hideWord(currentWord.id)}
-                              className="btn-tertiary inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-[10px] text-xs font-medium cursor-pointer"
-                              title={lang === 'th' ? 'พับเก็บเพื่อลองทายใหม่' : 'Fold card'}
-                            >
-                              <EyeOff className="w-3.5 h-3.5" />
-                              <span className="hidden sm:inline">{lang === 'th' ? 'พับเก็บ' : 'Fold'}</span>
-                            </button>
-                          )}
+                <div className="space-y-2.5">
+                  <div className="flex items-center justify-between px-0.5">
+                    <span className="text-[11px] font-semibold uppercase tracking-[0.12em] text-ink-secondary/75">
+                      {lang === 'th'
+                        ? `สารบัญคำศัพท์ (${examWords.length})`
+                        : `Word Index (${examWords.length})`}
+                    </span>
+                  </div>
 
-                          <button
-                            type="button"
-                            onClick={() => toggleVault(currentWord.id)}
-                            className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-[10px] text-xs font-medium border transition cursor-pointer ${
-                              vaultIds.includes(currentWord.id)
-                                ? 'bg-accent-soft border-[#D8BE95] text-[#6B4D27]'
-                                : 'btn-secondary'
-                            }`}
-                          >
-                            <Bookmark
-                              className={`w-3.5 h-3.5 ${
-                                vaultIds.includes(currentWord.id) ? 'fill-accent text-accent' : 'text-ink-secondary'
+                  <div className="flex lg:flex-col gap-2 lg:gap-1 overflow-x-auto lg:overflow-visible pb-1 lg:pb-0 -mx-1 px-1 lg:mx-0 lg:px-0">
+                    {examWords.map((item, idx) => {
+                      const selected = currentWord?.id === item.id;
+                      const saved = vaultIds.includes(item.id);
+                      const tier = getStampTier(item.id, progress.cards[item.id], today, solvedIds);
+                      const needsRevenge =
+                        progress.cards[item.id] && statusOf(progress.cards[item.id], today) !== 'mastered';
+                      const itemRevealed = !curiosityMode || revealedIds.includes(item.id);
+
+                      return (
+                        <button
+                          key={item.id}
+                          type="button"
+                          onClick={() => handleSelectWord(item.id)}
+                          className={`shrink-0 lg:shrink lg:w-full text-left rounded-[14px] px-3.5 py-3 transition cursor-pointer flex items-center justify-between gap-3 border ${
+                            selected
+                              ? 'bg-surface border-line-strong shadow-xs'
+                              : 'bg-transparent border-transparent hover:bg-surface-muted/60'
+                          }`}
+                        >
+                          <div className="flex items-start gap-2.5 min-w-0">
+                            <span
+                              className={`mt-1.5 w-2 h-2 rounded-full shrink-0 ${
+                                tier === 'gold'
+                                  ? 'bg-ink'
+                                  : tier === 'emerald' || tier === 'bronze'
+                                  ? 'bg-success'
+                                  : needsRevenge
+                                  ? 'bg-warning'
+                                  : 'bg-line-strong'
                               }`}
                             />
-                            <span>
-                              {vaultIds.includes(currentWord.id)
-                                ? lang === 'th'
-                                  ? 'บันทึกแล้ว'
-                                  : 'Saved'
-                                : lang === 'th'
-                                ? 'บันทึกเข้าคลัง'
-                                : 'Save'}
-                            </span>
-                          </button>
-                        </div>
-                      </div>
-
-                      <div className="space-y-2.5">
-                        <div className="flex items-baseline gap-3.5 flex-wrap">
-                          <h2 className="font-editorial text-[46px] sm:text-[58px] lg:text-[68px] leading-[1.02] tracking-tight text-ink">
-                            {currentWord.word}
-                          </h2>
-                          <span className="font-editorial italic text-[20px] sm:text-[22px] text-ink-secondary">
-                            {currentWord.pos}
-                          </span>
-                        </div>
-                        <p className="text-[18px] sm:text-[20px] text-ink leading-relaxed max-w-2xl">
-                          {currentWord.thai}
-                        </p>
-                      </div>
-
-                    </div>
-
-                    <div className="p-6 sm:p-8 lg:p-10 divide-y divide-line [&>*]:py-8 [&>*:first-child]:pt-0 [&>*:last-child]:pb-0">
-                      <div>
-                        <ConnectedWordsStage
-                          key={currentWord.id}
-                          word={currentWord}
-                          lang={lang}
-                          speechSupported={speechSupported}
-                          speakingText={speakingText}
-                          speakingPair={speakingPair}
-                          onSpeak={(txt) => speakWord(txt)}
-                          onSpeakPair={(a, b) => speakPair(a, b)}
-                        />
-                      </div>
-
-                      {currentWord.root_tree?.root && (
-                        <div className="curio-fade-slide space-y-6">
-                          <>
-                              <div className="space-y-1">
-                                <p className="text-xs font-semibold text-accent-ink">
-                                  {lang === 'th' ? 'โครงสร้างรากศัพท์' : 'Etymology & Root Tree'}
-                                </p>
-                                <h3 className="text-[20px] font-semibold text-ink">
-                                  {lang === 'th' ? 'เข้าใจ 1 ราก ขยายคำได้ทั้งตระกูล' : 'One Root, Multiple Words'}
-                                </h3>
+                            <div className="min-w-0">
+                              <div className="flex items-baseline gap-2">
+                                <span className="text-[11px] font-mono text-ink-secondary/75">
+                                  {String(idx + 1).padStart(2, '0')}
+                                </span>
+                                <span
+                                  className={`font-editorial text-[20px] leading-tight truncate ${
+                                    selected ? 'text-ink' : 'text-ink/80'
+                                  }`}
+                                >
+                                  {item.word}
+                                </span>
                               </div>
-
-                              <div className="rounded-[20px] bg-paper border border-line p-6 sm:p-7 space-y-6">
-                                <div className="border-l-2 border-accent pl-4 space-y-1">
-                                  <span className="text-xs font-semibold text-ink-secondary">
-                                    {lang === 'th' ? 'รากศัพท์ต้นทาง' : 'Core Root'}
-                                  </span>
-                                  <div className="font-editorial text-[32px] leading-tight text-ink">
-                                    {currentWord.root_tree.root}
-                                  </div>
-                                  <p className="text-[15px] text-ink-secondary">
-                                    {currentWord.root_tree.meaning_th}
-                                  </p>
-                                </div>
-
-                                <div className="pl-3 sm:pl-5 border-l border-line-strong space-y-3">
-                                  <p className="text-[12px] font-medium text-ink-secondary">
-                                    {lang === 'th' ? 'คำร่วมรากที่พบในข้อสอบ (แตะเพื่อฟังเสียง)' : 'Related Exam Words (Tap to listen)'}
-                                  </p>
-                                  <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3">
-                                    {currentWord.root_tree.relatives?.map((rel, i) => (
-                                      <button
-                                        key={i}
-                                        type="button"
-                                        onClick={() => speakWord(rel.word)}
-                                        className="rounded-2xl bg-surface border border-line hover:border-accent p-4 text-left transition cursor-pointer flex flex-col justify-between gap-2"
-                                      >
-                                        <div className="flex items-center justify-between gap-2">
-                                          <span className="font-editorial text-[22px] leading-snug text-ink">
-                                            {rel.word}
-                                          </span>
-                                          {speechSupported && (
-                                            <Volume2
-                                              className={`w-4 h-4 shrink-0 ${
-                                                speakingText === rel.word
-                                                  ? 'text-ink animate-pulse'
-                                                  : 'text-accent'
-                                              }`}
-                                            />
-                                          )}
-                                        </div>
-                                        <p className="text-[13px] text-ink-secondary leading-relaxed">
-                                          {rel.thai}
-                                        </p>
-                                      </button>
-                                    ))}
-                                  </div>
-                                </div>
-                              </div>
-                            </>
-                        </div>
-                      )}
-
-                      {currentWord.cloze?.sentence && (
-                        <div id="quick-cloze" className="curio-fade-slide space-y-6 max-w-2xl scroll-mt-32">
-                          <>
-                              <div className="flex items-center justify-between gap-3">
-                                <div>
-                                  <p className="text-xs font-semibold text-accent-ink">
-                                    {lang === 'th' ? 'ฝึกเติมคำในบริบท' : 'Contextual Practice'}
-                                  </p>
-                                  <h3 className="text-[18px] font-semibold text-ink mt-0.5">
-                                    {lang === 'th' ? 'เลือกคำที่ถูกต้องสำหรับประโยคนี้' : 'Choose the right word for this context'}
-                                  </h3>
-                                </div>
-                                {inlineChoice !== null && (
-                                  <button
-                                    type="button"
-                                    onClick={() => setInlineChoice(null)}
-                                    className="btn-secondary px-3 py-1.5 rounded-[10px] text-xs font-medium inline-flex items-center gap-1.5 cursor-pointer"
-                                  >
-                                    <RotateCcw className="w-3.5 h-3.5" />
-                                    <span>{lang === 'th' ? 'ทำอีกครั้ง' : 'Retry'}</span>
-                                  </button>
-                                )}
-                              </div>
-
-                              <p className="font-editorial text-[24px] sm:text-[28px] leading-[1.45] text-ink">
-                                {currentWord.cloze.sentence}
+                              <p className="hidden lg:block text-[12px] text-ink-secondary mt-0.5 truncate">
+                                {itemRevealed
+                                  ? item.thai
+                                  : lang === 'th'
+                                  ? 'แตะเพื่อเปิดเฉลย'
+                                  : 'Tap to reveal'}
                               </p>
+                            </div>
+                          </div>
 
-                              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-                                {currentWord.cloze.options.map((opt, idx) => {
-                                  const answered = inlineChoice !== null;
-                                  const isCorrect = idx === currentWord.cloze.answer_index;
-                                  const isSelected = inlineChoice === idx;
-                                  const letter = String.fromCharCode(65 + idx);
-
-                                  let cls =
-                                    'bg-surface border-line text-ink hover:border-accent hover:bg-paper';
-                                  if (answered && isCorrect) {
-                                    cls =
-                                      'curio-success-pop bg-[#EAF3ED] border-[#648B73] text-[#234330] font-medium';
-                                  } else if (answered && isSelected && !isCorrect) {
-                                    cls =
-                                      'curio-gentle-shake bg-[#F8ECEA] border-[#BB6C65] text-[#7D3A34]';
-                                  } else if (answered) {
-                                    cls = 'bg-surface border-line text-ink-secondary';
-                                  }
-
-                                  return (
-                                    <button
-                                      key={opt}
-                                      type="button"
-                                      disabled={answered}
-                                      onClick={() => handleInlineAnswer(idx)}
-                                      className={`min-h-[54px] px-4 py-3 rounded-[14px] border text-left text-[15px] flex items-center justify-between gap-3 transition cursor-pointer disabled:cursor-default ${cls}`}
-                                    >
-                                      <span className="flex items-center gap-3">
-                                        <span className="w-6 h-6 rounded-full bg-surface-muted text-ink-secondary text-xs font-semibold flex items-center justify-center shrink-0">
-                                          {letter}
-                                        </span>
-                                        <span>{opt}</span>
-                                      </span>
-                                      {answered && isCorrect && (
-                                        <CheckCircle2 className="w-4 h-4 text-[#648B73] shrink-0" />
-                                      )}
-                                      {answered && isSelected && !isCorrect && (
-                                        <XCircle className="w-4 h-4 text-[#BB6C65] shrink-0" />
-                                      )}
-                                    </button>
-                                  );
-                                })}
-                              </div>
-
-                              {inlineChoice !== null && (
-                                <div className="curio-fade-slide rounded-2xl bg-paper border border-line p-5 space-y-1.5">
-                                  <p className="text-xs font-semibold text-ink-secondary">
-                                    {inlineChoice === currentWord.cloze.answer_index
-                                      ? lang === 'th'
-                                        ? 'ถูกต้อง — คำอธิบายบริบท'
-                                        : 'Correct — Context Explanation'
-                                      : lang === 'th'
-                                      ? 'เกือบถูก — บันทึกเข้าแก้มือแล้ว'
-                                      : 'Not quite — Saved for Review'}
-                                  </p>
-                                  <p className="text-[15px] text-ink leading-relaxed">
-                                    {lang === 'th'
-                                      ? currentWord.cloze.explanation_th
-                                      : currentWord.cloze.explanation_en}
-                                  </p>
-                                </div>
-                              )}
-                            </>
-                        </div>
-                      )}
-                    </div>
-
-                    <div className="px-6 py-4 sm:px-8 lg:px-10 bg-paper/70 border-t border-line flex items-center justify-between gap-3">
-                      <button
-                        type="button"
-                        onClick={() => {
-                          stepWord(-1);
-                          document.getElementById('word-card')?.scrollIntoView({ block: 'start' });
-                        }}
-                        className="btn-secondary inline-flex items-center gap-2 px-4 py-2 rounded-[10px] text-[13px] font-medium cursor-pointer"
-                      >
-                        <ArrowLeft className="w-4 h-4" />
-                        <span>{lang === 'th' ? 'คำก่อนหน้า' : 'Previous'}</span>
-                      </button>
-
-                      <div className="hidden sm:flex items-center gap-4 text-[12px] text-ink-secondary">
-                        {curiosityMode && (
-                        <span>
-                          <kbd className="px-1.5 py-0.5 rounded bg-surface border border-line font-mono text-xs text-ink-secondary">
-                            Space
-                          </kbd>{' '}
-                          {lang === 'th' ? 'เปิด/พับ' : 'Reveal'}
-                        </span>
-                        )}
-                        <span>
-                          <kbd className="px-1.5 py-0.5 rounded bg-surface border border-line font-mono text-xs text-ink-secondary">
-                            ← →
-                          </kbd>{' '}
-                          {lang === 'th' ? 'เปลี่ยนคำ' : 'Navigate'}
-                        </span>
-                        {speechSupported && (
-                          <span>
-                            <kbd className="px-1.5 py-0.5 rounded bg-surface border border-line font-mono text-xs text-ink-secondary">
-                              S
-                            </kbd>{' '}
-                            {lang === 'th' ? 'ฟังเสียง' : 'Audio'}
-                          </span>
-                        )}
-                      </div>
-
-                      <button
-                        type="button"
-                        onClick={() => {
-                          stepWord(1);
-                          document.getElementById('word-card')?.scrollIntoView({ block: 'start' });
-                        }}
-                        className="btn-primary inline-flex items-center gap-2 px-4 py-2 rounded-[10px] text-[13px] font-medium cursor-pointer"
-                      >
-                        <span>{lang === 'th' ? 'คำถัดไป' : 'Next Word'}</span>
-                        <ArrowRight className="w-4 h-4" />
-                      </button>
-                    </div>
-                  </article>
-                )
-              ) : (
-                <div className="curio-panel rounded-[20px] p-12 text-center text-sm text-ink-secondary">
-                  {lang === 'th' ? 'ไม่พบคำศัพท์ในหมวดนี้' : 'No words found in this exam track.'}
+                          {saved && (
+                            <Bookmark className="w-3.5 h-3.5 fill-accent text-accent shrink-0" />
+                          )}
+                        </button>
+                      );
+                    })}
+                  </div>
                 </div>
-              )}
 
-              <div className="lg:hidden rounded-[18px] bg-surface-muted/60 border border-line p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
-                <div className="space-y-2">
-                  <div className="flex items-center gap-2">
-                    <span className="text-[13px] font-semibold text-ink">
-                      {lang === 'th' ? `คำลวงเพิ่มเติมใน ${activeExam}` : `More ${activeExam} traps`}
+                <div className="hidden lg:block rounded-[16px] bg-surface-muted/60 border border-line p-4 space-y-3">
+                  <div className="flex items-center justify-between gap-2">
+                    <span className="text-[12px] font-semibold text-ink">
+                      {lang === 'th' ? `ชุดเพิ่มเติม ${activeExam}` : `More in ${activeExam}`}
                     </span>
-                    <span className="text-xs font-semibold px-2 py-0.5 rounded-full bg-accent-soft text-[#6B4D27]">
-                      Curio Pro
+                    <span className="text-[10px] font-semibold uppercase tracking-wider px-2 py-0.5 rounded-full bg-accent-soft text-accent-ink">
+                      Pro
                     </span>
                   </div>
                   <div className="flex flex-wrap gap-1.5">
@@ -2715,49 +2361,494 @@ export default function CurioHome() {
                         key={w}
                         type="button"
                         onClick={() => setShowUnlockModal(true)}
-                        className="inline-flex items-center gap-1 text-xs px-2.5 py-1 rounded-full bg-surface border border-line text-ink-secondary cursor-pointer"
+                        className="inline-flex items-center gap-1 text-[11px] px-2.5 py-1 rounded-full bg-surface border border-line text-ink-secondary hover:border-accent hover:text-ink transition cursor-pointer"
                       >
-                        <Lock className="w-2.5 h-2.5 text-ink-secondary" />
+                        <Lock className="w-2.5 h-2.5 text-ink-secondary/75" />
                         <span>{w}</span>
                       </button>
                     ))}
                   </div>
+                  <Link
+                    href="/pro"
+                    className="inline-block text-[12px] font-medium text-accent-ink hover:underline"
+                  >
+                    {lang === 'th' ? 'เปิดห้องแล็บ Curio Pro →' : 'Explore Curio Pro Lab →'}
+                  </Link>
                 </div>
-                <Link
-                  href="/pro"
-                  className="btn-secondary shrink-0 px-4 py-2 rounded-[10px] text-xs font-medium self-start sm:self-center"
-                >
-                  {lang === 'th' ? 'เปิดห้องแล็บ Pro →' : 'Open Pro Lab →'}
-                </Link>
+              </aside>
+
+              <div className="lg:col-span-8 xl:col-span-9 space-y-6 min-w-0">
+                {currentWord ? (
+                  !isRevealed ? (
+                    <section
+                      onClick={() => revealWord(currentWord.id)}
+                      role="button"
+                      tabIndex={0}
+                      onKeyDown={(e) => {
+                        if (e.key === 'Enter' || e.key === ' ') {
+                          e.preventDefault();
+                          revealWord(currentWord.id);
+                        }
+                      }}
+                      className="curio-panel group rounded-[24px] p-8 sm:p-12 lg:p-14 text-center space-y-7 transition hover:border-line-strong cursor-pointer"
+                    >
+                      <div className="flex items-center justify-center gap-2.5 text-[12px] text-ink-secondary flex-wrap">
+                        <span className="font-semibold px-3 py-0.5 rounded-full bg-accent-soft text-accent-ink">
+                          {currentWord.exam}
+                        </span>
+                        <span className="text-line-strong">/</span>
+                        <span className="font-mono text-ink-secondary/75">
+                          {String(currentIdx + 1).padStart(2, '0')} of {String(examWords.length).padStart(2, '0')}
+                        </span>
+                        {currentWord.ipa && (
+                          <>
+                            <span className="text-line-strong">/</span>
+                            <span className="text-ink-secondary">{currentWord.ipa}</span>
+                          </>
+                        )}
+                      </div>
+
+                      <div className="space-y-3 py-2">
+                        <h2 className="font-editorial text-[48px] sm:text-[60px] lg:text-[72px] leading-[1.04] tracking-tight text-ink">
+                          {currentWord.word}
+                        </h2>
+                        <div className="flex items-center justify-center gap-3 flex-wrap">
+                          <span className="font-editorial italic text-[18px] text-ink-secondary">
+                            {currentWord.pos}
+                          </span>
+                          {renderAudioControl(currentWord.word, true)}
+                        </div>
+                      </div>
+
+                      <div className="max-w-lg mx-auto rounded-[18px] bg-paper border border-line px-6 py-5 space-y-1.5">
+                        <p className="text-[11px] font-semibold uppercase tracking-[0.14em] text-accent-ink">
+                          {lang === 'th' ? 'ชวนคิดก่อนเปิดเฉลย' : 'Curiosity Check'}
+                        </p>
+                        <p className="text-[15px] sm:text-[16px] text-ink leading-relaxed">
+                          {getCuriosityHook(currentWord, lang)}
+                        </p>
+                      </div>
+
+                      <div className="pt-1">
+                        <span className="btn-primary inline-flex items-center gap-2 px-6 py-3 rounded-xl text-[14px] font-medium">
+                          <Sparkles className="w-4 h-4 text-accent-soft" />
+                          <span>
+                            {lang === 'th'
+                              ? 'คลี่ความหมายและจุดเปรียบเทียบ'
+                              : 'Reveal meaning & trap analysis'}
+                          </span>
+                        </span>
+                      </div>
+                    </section>
+                  ) : (
+                    <article className="curio-fade-slide curio-panel rounded-[24px] overflow-hidden">
+                      <div className="px-6 pt-6 pb-0 sm:px-8 sm:pt-8 lg:px-10 lg:pt-10 space-y-6">
+                        <div className="flex flex-wrap items-center justify-between gap-3">
+                          <div className="flex items-center gap-2.5 flex-wrap">
+                            <span className="text-[12px] font-semibold px-3 py-0.5 rounded-full bg-accent-soft text-accent-ink">
+                              {currentWord.exam}
+                            </span>
+                            {(() => {
+                              const tier = getStampTier(
+                                currentWord.id,
+                                progress.cards[currentWord.id],
+                                today,
+                                solvedIds
+                              );
+                              if (tier === 'none') return null;
+                              const m = STAMP_META[tier];
+                              return (
+                                <span
+                                  className={`inline-flex items-center gap-1 text-[11px] font-medium px-2.5 py-0.5 rounded-full ${m.badgeCls}`}
+                                >
+                                  <Award className="w-3 h-3" />
+                                  <span>{m[lang]}</span>
+                                </span>
+                              );
+                            })()}
+                            {currentWord.ipa && (
+                              <span className="text-[13px] text-ink-secondary">
+                                {currentWord.ipa}
+                              </span>
+                            )}
+                            {renderAudioControl(currentWord.word)}
+                          </div>
+
+                          <div className="flex items-center gap-2">
+                            {curiosityMode && (
+                              <button
+                                type="button"
+                                onClick={() => hideWord(currentWord.id)}
+                                className="btn-tertiary inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-[10px] text-xs font-medium cursor-pointer"
+                                title={lang === 'th' ? 'พับเก็บเพื่อลองทายใหม่' : 'Fold card'}
+                              >
+                                <EyeOff className="w-3.5 h-3.5" />
+                                <span className="hidden sm:inline">{lang === 'th' ? 'พับเก็บ' : 'Fold'}</span>
+                              </button>
+                            )}
+
+                            <button
+                              type="button"
+                              onClick={() => toggleVault(currentWord.id)}
+                              className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-[10px] text-xs font-medium border transition cursor-pointer ${
+                                vaultIds.includes(currentWord.id)
+                                  ? 'bg-accent-soft border-accent-border text-accent-ink'
+                                  : 'btn-secondary'
+                              }`}
+                            >
+                              <Bookmark
+                                className={`w-3.5 h-3.5 ${
+                                  vaultIds.includes(currentWord.id) ? 'fill-accent text-accent' : 'text-ink-secondary'
+                                }`}
+                              />
+                              <span>
+                                {vaultIds.includes(currentWord.id)
+                                  ? lang === 'th'
+                                    ? 'บันทึกแล้ว'
+                                    : 'Saved'
+                                  : lang === 'th'
+                                  ? 'บันทึกเข้าคลัง'
+                                  : 'Save'}
+                              </span>
+                            </button>
+                          </div>
+                        </div>
+
+                        <div className="space-y-2.5">
+                          <div className="flex items-baseline gap-3.5 flex-wrap">
+                            <h2 className="font-editorial text-[46px] sm:text-[58px] lg:text-[68px] leading-[1.02] tracking-tight text-ink">
+                              {currentWord.word}
+                            </h2>
+                            <span className="font-editorial italic text-[20px] sm:text-[22px] text-ink-secondary">
+                              {currentWord.pos}
+                            </span>
+                          </div>
+                          <p className="text-[18px] sm:text-[20px] text-ink leading-relaxed max-w-2xl">
+                            {currentWord.thai}
+                          </p>
+                        </div>
+
+                        <div className="flex items-center gap-6 sm:gap-8 border-b border-line overflow-x-auto -mx-6 px-6 sm:mx-0 sm:px-0">
+                          {[
+                            {
+                              key: 'traps' as CardLens,
+                              icon: Layers,
+                              th: 'คำแฝด & จับคำ',
+                              en: 'Traps & Relations',
+                            },
+                            {
+                              key: 'roots' as CardLens,
+                              icon: BookOpen,
+                              th: 'รากศัพท์',
+                              en: 'Root Tree',
+                            },
+                            {
+                              key: 'cloze' as CardLens,
+                              icon: Brain,
+                              th: 'ลองข้อสอบ',
+                              en: 'Cloze Practice',
+                            },
+                          ].map((lens) => {
+                            const Icon = lens.icon;
+                            const active = activeLens === lens.key;
+                            return (
+                              <button
+                                key={lens.key}
+                                type="button"
+                                onClick={() => setActiveLens(lens.key)}
+                                className={`relative shrink-0 pb-3.5 pt-1 inline-flex items-center gap-2 text-[14px] font-medium transition cursor-pointer ${
+                                  active ? 'text-ink' : 'text-ink-secondary hover:text-ink'
+                                }`}
+                              >
+                                <Icon className={`w-4 h-4 ${active ? 'text-accent' : 'text-ink-secondary/75'}`} />
+                                <span>{lang === 'th' ? lens.th : lens.en}</span>
+                                {active && (
+                                  <span className="absolute bottom-0 inset-x-0 h-[2px] bg-ink rounded-full" />
+                                )}
+                              </button>
+                            );
+                          })}
+                        </div>
+                      </div>
+
+                      <div className="p-6 sm:p-8 lg:p-10">
+                        {activeLens === 'traps' && (
+                          <ConnectedWordsStage
+                            key={currentWord.id}
+                            word={currentWord}
+                            lang={lang}
+                            speechSupported={speechSupported}
+                            speakingText={speakingText}
+                            speakingPair={speakingPair}
+                            onSpeak={(txt) => speakWord(txt)}
+                            onSpeakPair={(a, b) => speakPair(a, b)}
+                          />
+                        )}
+
+                        {activeLens === 'roots' && (
+                          <div className="curio-fade-slide space-y-6">
+                            {currentWord.root_tree?.root ? (
+                              <>
+                                <div className="space-y-1">
+                                  <p className="text-[11px] font-semibold uppercase tracking-[0.12em] text-accent-ink">
+                                    {lang === 'th' ? 'โครงสร้างรากศัพท์' : 'Etymology & Root Tree'}
+                                  </p>
+                                  <h3 className="text-[20px] font-semibold text-ink">
+                                    {lang === 'th' ? 'เข้าใจ 1 ราก ขยายคำได้ทั้งตระกูล' : 'One Root, Multiple Words'}
+                                  </h3>
+                                </div>
+
+                                <div className="rounded-[20px] bg-paper border border-line p-6 sm:p-7 space-y-6">
+                                  <div className="border-l-2 border-accent pl-4 space-y-1">
+                                    <span className="text-[11px] font-semibold uppercase tracking-[0.12em] text-ink-secondary">
+                                      {lang === 'th' ? 'รากศัพท์ต้นทาง' : 'Core Root'}
+                                    </span>
+                                    <div className="font-editorial text-[32px] leading-tight text-ink">
+                                      {currentWord.root_tree.root}
+                                    </div>
+                                    <p className="text-[15px] text-ink-secondary">
+                                      {currentWord.root_tree.meaning_th}
+                                    </p>
+                                  </div>
+
+                                  <div className="pl-3 sm:pl-5 border-l border-line-strong space-y-3">
+                                    <p className="text-[12px] font-medium text-ink-secondary">
+                                      {lang === 'th' ? 'คำร่วมรากที่พบในข้อสอบ (แตะเพื่อฟังเสียง)' : 'Related Exam Words (Tap to listen)'}
+                                    </p>
+                                    <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3">
+                                      {currentWord.root_tree.relatives?.map((rel, i) => (
+                                        <button
+                                          key={i}
+                                          type="button"
+                                          onClick={() => speakWord(rel.word)}
+                                          className="rounded-2xl bg-surface border border-line hover:border-accent p-4 text-left transition cursor-pointer flex flex-col justify-between gap-2"
+                                        >
+                                          <div className="flex items-center justify-between gap-2">
+                                            <span className="font-editorial text-[22px] leading-snug text-ink">
+                                              {rel.word}
+                                            </span>
+                                            {speechSupported && (
+                                              <Volume2
+                                                className={`w-4 h-4 shrink-0 ${
+                                                  speakingText === rel.word
+                                                    ? 'text-ink animate-pulse'
+                                                    : 'text-accent'
+                                                }`}
+                                              />
+                                            )}
+                                          </div>
+                                          <p className="text-[13px] text-ink-secondary leading-relaxed">
+                                            {rel.thai}
+                                          </p>
+                                        </button>
+                                      ))}
+                                    </div>
+                                  </div>
+                                </div>
+                              </>
+                            ) : (
+                              <p className="text-sm text-ink-secondary py-8 text-center">
+                                {lang === 'th' ? 'ยังไม่มีข้อมูลรากศัพท์สำหรับคำนี้' : 'No root data available for this word.'}
+                              </p>
+                            )}
+                          </div>
+                        )}
+
+                        {activeLens === 'cloze' && (
+                          <div className="curio-fade-slide space-y-6 max-w-2xl">
+                            {currentWord.cloze?.sentence ? (
+                              <>
+                                <div className="flex items-center justify-between gap-3">
+                                  <div>
+                                    <p className="text-[11px] font-semibold uppercase tracking-[0.12em] text-accent-ink">
+                                      {lang === 'th' ? 'ฝึกเติมคำในบริบท' : 'Contextual Practice'}
+                                    </p>
+                                    <h3 className="text-[18px] font-semibold text-ink mt-0.5">
+                                      {lang === 'th' ? 'เลือกคำที่ถูกต้องสำหรับประโยคนี้' : 'Choose the right word for this context'}
+                                    </h3>
+                                  </div>
+                                  {inlineChoice !== null && (
+                                    <button
+                                      type="button"
+                                      onClick={() => setInlineChoice(null)}
+                                      className="btn-secondary px-3 py-1.5 rounded-[10px] text-xs font-medium inline-flex items-center gap-1.5 cursor-pointer"
+                                    >
+                                      <RotateCcw className="w-3.5 h-3.5" />
+                                      <span>{lang === 'th' ? 'ทำอีกครั้ง' : 'Retry'}</span>
+                                    </button>
+                                  )}
+                                </div>
+
+                                <p className="font-editorial text-[24px] sm:text-[28px] leading-[1.45] text-ink">
+                                  {currentWord.cloze.sentence}
+                                </p>
+
+                                <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                                  {currentWord.cloze.options.map((opt, idx) => {
+                                    const answered = inlineChoice !== null;
+                                    const isCorrect = idx === currentWord.cloze.answer_index;
+                                    const isSelected = inlineChoice === idx;
+                                    const letter = String.fromCharCode(65 + idx);
+
+                                    let cls =
+                                      'bg-surface border-line text-ink hover:border-accent hover:bg-paper';
+                                    if (answered && isCorrect) {
+                                      cls =
+                                        'curio-success-pop bg-success-soft border-success-border text-success-ink font-medium';
+                                    } else if (answered && isSelected && !isCorrect) {
+                                      cls =
+                                        'curio-gentle-shake bg-error-soft border-error-border text-error-ink';
+                                    } else if (answered) {
+                                      cls = 'bg-surface border-line text-ink-secondary/75';
+                                    }
+
+                                    return (
+                                      <button
+                                        key={opt}
+                                        type="button"
+                                        disabled={answered}
+                                        onClick={() => handleInlineAnswer(idx)}
+                                        className={`min-h-[54px] px-4 py-3 rounded-[14px] border text-left text-[15px] flex items-center justify-between gap-3 transition cursor-pointer disabled:cursor-default ${cls}`}
+                                      >
+                                        <span className="flex items-center gap-3">
+                                          <span className="w-6 h-6 rounded-full bg-surface-muted text-ink-secondary text-[11px] font-semibold flex items-center justify-center shrink-0">
+                                            {letter}
+                                          </span>
+                                          <span>{opt}</span>
+                                        </span>
+                                        {answered && isCorrect && (
+                                          <CheckCircle2 className="w-4 h-4 text-success shrink-0" />
+                                        )}
+                                        {answered && isSelected && !isCorrect && (
+                                          <XCircle className="w-4 h-4 text-error shrink-0" />
+                                        )}
+                                      </button>
+                                    );
+                                  })}
+                                </div>
+
+                                {inlineChoice !== null && (
+                                  <div className="curio-fade-slide rounded-2xl bg-paper border border-line p-5 space-y-1.5">
+                                    <p className="text-xs font-semibold uppercase tracking-wider text-ink-secondary">
+                                      {inlineChoice === currentWord.cloze.answer_index
+                                        ? lang === 'th'
+                                          ? 'ถูกต้อง — คำอธิบายบริบท'
+                                          : 'Correct — Context Explanation'
+                                        : lang === 'th'
+                                        ? 'เกือบถูก — บันทึกเข้าแก้มือแล้ว'
+                                        : 'Not quite — Saved for Review'}
+                                    </p>
+                                    <p className="text-[15px] text-ink leading-relaxed">
+                                      {lang === 'th'
+                                        ? currentWord.cloze.explanation_th
+                                        : currentWord.cloze.explanation_en}
+                                    </p>
+                                  </div>
+                                )}
+                              </>
+                            ) : (
+                              <p className="text-sm text-ink-secondary py-8 text-center">
+                                {lang === 'th' ? 'ยังไม่มีโจทย์สำหรับคำนี้' : 'No cloze question available.'}
+                              </p>
+                            )}
+                          </div>
+                        )}
+                      </div>
+
+                      <div className="px-6 py-4 sm:px-8 lg:px-10 bg-paper/70 border-t border-line flex items-center justify-between gap-3">
+                        <button
+                          type="button"
+                          onClick={() => stepWord(-1)}
+                          className="btn-secondary inline-flex items-center gap-2 px-4 py-2 rounded-[10px] text-[13px] font-medium cursor-pointer"
+                        >
+                          <ArrowLeft className="w-4 h-4" />
+                          <span>{lang === 'th' ? 'คำก่อนหน้า' : 'Previous'}</span>
+                        </button>
+
+                        <div className="hidden sm:flex items-center gap-4 text-[12px] text-ink-secondary/75">
+                          <span>
+                            <kbd className="px-1.5 py-0.5 rounded bg-surface border border-line font-mono text-[10px] text-ink-secondary">
+                              Space
+                            </kbd>{' '}
+                            {lang === 'th' ? 'เปิด/พับ' : 'Reveal'}
+                          </span>
+                          <span>
+                            <kbd className="px-1.5 py-0.5 rounded bg-surface border border-line font-mono text-[10px] text-ink-secondary">
+                              ← →
+                            </kbd>{' '}
+                            {lang === 'th' ? 'เปลี่ยนคำ' : 'Navigate'}
+                          </span>
+                          {speechSupported && (
+                            <span>
+                              <kbd className="px-1.5 py-0.5 rounded bg-surface border border-line font-mono text-[10px] text-ink-secondary">
+                                S
+                              </kbd>{' '}
+                              {lang === 'th' ? 'ฟังเสียง' : 'Audio'}
+                            </span>
+                          )}
+                        </div>
+
+                        <button
+                          type="button"
+                          onClick={() => stepWord(1)}
+                          className="btn-primary inline-flex items-center gap-2 px-4 py-2 rounded-[10px] text-[13px] font-medium cursor-pointer"
+                        >
+                          <span>{lang === 'th' ? 'คำถัดไป' : 'Next Word'}</span>
+                          <ArrowRight className="w-4 h-4" />
+                        </button>
+                      </div>
+                    </article>
+                  )
+                ) : (
+                  <div className="curio-panel rounded-[20px] p-12 text-center text-sm text-ink-secondary">
+                    {lang === 'th' ? 'ไม่พบคำศัพท์ในหมวดนี้' : 'No words found in this exam track.'}
+                  </div>
+                )}
+
+                <div className="lg:hidden rounded-[18px] bg-surface-muted/60 border border-line p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+                  <div className="space-y-2">
+                    <div className="flex items-center gap-2">
+                      <span className="text-[13px] font-semibold text-ink">
+                        {lang === 'th' ? `คำลวงเพิ่มเติมใน ${activeExam}` : `More ${activeExam} traps`}
+                      </span>
+                      <span className="text-[10px] font-semibold uppercase tracking-wider px-2 py-0.5 rounded-full bg-accent-soft text-accent-ink">
+                        Curio Pro
+                      </span>
+                    </div>
+                    <div className="flex flex-wrap gap-1.5">
+                      {PRO_PREVIEWS[activeExam].map((w) => (
+                        <button
+                          key={w}
+                          type="button"
+                          onClick={() => setShowUnlockModal(true)}
+                          className="inline-flex items-center gap-1 text-[11px] px-2.5 py-1 rounded-full bg-surface border border-line text-ink-secondary cursor-pointer"
+                        >
+                          <Lock className="w-2.5 h-2.5 text-ink-secondary/75" />
+                          <span>{w}</span>
+                        </button>
+                      ))}
+                    </div>
+                  </div>
+                  <Link
+                    href="/pro"
+                    className="btn-secondary shrink-0 px-4 py-2 rounded-[10px] text-xs font-medium self-start sm:self-center"
+                  >
+                    {lang === 'th' ? 'เปิดห้องแล็บ Pro →' : 'Open Pro Lab →'}
+                  </Link>
+                </div>
               </div>
             </div>
-          </div>
+          </>
         )}
 
         {/* TAB 2: TRAP QUIZ & CURIO TICKET */}
         {!loading && activeTab === 'quiz' && (
           <section className="max-w-[740px] mx-auto">
-            {!quizDone && (
-          <GrowthHubBar
-      words={words}
-      onDailyOpenChange={setDailyOpen}
-      today={today}
-      lang={lang}
-      supabase={supabase}
-      onRecordDailyAnswer={(wordId, word, exam, correct) => {
-        recordAnswer(wordId, correct);
-        appendQuizLogs([
-          { id: wordId, word, exam, correct, timestamp: new Date().toISOString() },
-        ]);
-      }}
-    />
-            )}
             {quizPool.length === 0 ? (
               <div className="curio-panel rounded-[20px] p-12 text-center text-sm text-ink-secondary">
                 {lang === 'th' ? 'ยังไม่มีคำศัพท์ให้ทดสอบ' : 'No words available for quiz.'}
               </div>
             ) : quizDone ? (
-              
               (() => {
                 const persona = ticketPersona(quizScore, quizPool.length, lang);
                 const accuracy = quizPool.length ? Math.round((quizScore / quizPool.length) * 100) : 0;
@@ -2766,18 +2857,18 @@ export default function CurioHome() {
                 return (
                   <div className="curio-fade-slide max-w-[480px] mx-auto space-y-6">
                     <div className="curio-panel rounded-[24px] overflow-hidden border-line-strong">
-                      <div className="bg-ink text-surface px-6 py-4 flex items-center justify-between">
+                      <div className="bg-[#161310] text-[#FAF6F0] px-6 py-4 flex items-center justify-between border-b border-[#C99A45]/30">
                         <div className="flex items-center gap-2">
-                          <Ticket className="w-4 h-4 text-accent-soft" />
-                          <span className="text-xs font-semibold text-accent-soft">
+                          <Ticket className="w-4 h-4 text-[#F1E5D2]" />
+                          <span className="text-[11px] font-semibold tracking-[0.16em] uppercase text-[#F1E5D2]">
                             Curio Ticket
                           </span>
                         </div>
-                        <span className="text-[12px] font-mono text-ink-secondary">{ticketSerial}</span>
+                        <span className="text-[12px] font-mono text-[#A49A8C]">{ticketSerial}</span>
                       </div>
 
                       <div className="px-6 py-8 text-center space-y-4">
-                        <p className="text-xs font-mono text-ink-secondary">
+                        <p className="text-[11px] font-mono uppercase tracking-[0.14em] text-ink-secondary/75">
                           {ticketDate || 'TODAY'} • {studyMode === 'sprint' ? 'SPRINT 60S' : 'COZY MODE'}
                         </p>
 
@@ -2792,7 +2883,7 @@ export default function CurioHome() {
                           <span className="font-editorial text-[72px] leading-none tabular-nums text-ink">
                             {quizScore}
                           </span>
-                          <span className="font-editorial text-[28px] text-ink-secondary">
+                          <span className="font-editorial text-[28px] text-ink-secondary/75">
                             / {quizPool.length}
                           </span>
                         </div>
@@ -2802,23 +2893,23 @@ export default function CurioHome() {
                             <div className="text-[16px] font-semibold tabular-nums text-ink">
                               {accuracy}%
                             </div>
-                            <div className="text-xs text-ink-secondary mt-0.5">
+                            <div className="text-[11px] text-ink-secondary mt-0.5">
                               {lang === 'th' ? 'ความแม่นยำ' : 'Accuracy'}
                             </div>
                           </div>
                           <div className="rounded-2xl bg-paper border border-line py-3 px-2">
-                            <div className="text-[16px] font-semibold tabular-nums text-accent-ink">
+                            <div className="text-[16px] font-semibold tabular-nums text-accent">
                               {streak}
                             </div>
-                            <div className="text-xs text-ink-secondary mt-0.5">
+                            <div className="text-[11px] text-ink-secondary mt-0.5">
                               {lang === 'th' ? 'สตรีควันนี้' : 'Streak'}
                             </div>
                           </div>
                           <div className="rounded-2xl bg-paper border border-line py-3 px-2">
-                            <div className="text-[16px] font-semibold tabular-nums text-[#C47E66]">
+                            <div className="text-[16px] font-semibold tabular-nums text-terracotta">
                               {missedCount}
                             </div>
-                            <div className="text-xs text-ink-secondary mt-0.5">
+                            <div className="text-[11px] text-ink-secondary mt-0.5">
                               {lang === 'th' ? 'ส่งเข้าแก้มือ' : 'Missed'}
                             </div>
                           </div>
@@ -2832,7 +2923,7 @@ export default function CurioHome() {
                       </div>
 
                       <div className="px-6 py-5 space-y-3.5 bg-paper/75">
-                        <div className="flex items-center justify-between text-xs font-mono text-ink-secondary">
+                        <div className="flex items-center justify-between text-[11px] font-mono text-ink-secondary">
                           <span>{lang === 'th' ? 'บันทึกคำศัพท์รอบนี้' : 'VOCABULARY LOG'}</span>
                           <span>{quizLogs.length} WORDS</span>
                         </div>
@@ -2843,21 +2934,21 @@ export default function CurioHome() {
                               key={`${item.id}-${i}`}
                               className={`inline-flex items-center gap-1 text-xs px-2.5 py-1 rounded-full border ${
                                 item.correct
-                                  ? 'bg-[#EAF3ED] border-[#C6DDD0] text-[#355A44]'
-                                  : 'bg-[#F8EDE8] border-[#E5C6B8] text-[#83422D] font-medium'
+                                  ? 'bg-success-soft border-success-border text-success-ink'
+                                  : 'bg-terracotta-soft border-terracotta-border text-terracotta-ink font-medium'
                               }`}
                             >
                               {item.correct ? (
-                                <Check className="w-3 h-3 text-[#648B73]" />
+                                <Check className="w-3 h-3 text-success" />
                               ) : (
-                                <XCircle className="w-3 h-3 text-[#C47E66]" />
+                                <XCircle className="w-3 h-3 text-terracotta" />
                               )}
                               <span>{item.word}</span>
                             </span>
                           ))}
                         </div>
 
-                        <div className="pt-2 flex items-center justify-between text-xs font-mono text-ink-secondary">
+                        <div className="pt-2 flex items-center justify-between text-[10px] font-mono text-ink-secondary/75">
                           <span>CURIO • EDITORIAL ARCHIVE</span>
                           <span>KEEP FOR REVIEW</span>
                         </div>
@@ -2871,7 +2962,7 @@ export default function CurioHome() {
                         className="btn-primary w-full py-3 px-4 rounded-xl text-[14px] font-medium flex items-center justify-center gap-2 cursor-pointer"
                       >
                         {savedPng ? (
-                          <Check className="w-4 h-4 text-[#EAF3ED]" />
+                          <Check className="w-4 h-4 text-success" />
                         ) : (
                           <Download className="w-4 h-4 text-accent-soft" />
                         )}
@@ -2903,7 +2994,7 @@ export default function CurioHome() {
                           onClick={handleCopyScore}
                           className="btn-secondary py-2.5 px-4 rounded-xl text-[13px] font-medium flex items-center justify-center gap-1.5 cursor-pointer"
                         >
-                          {copied ? <Check className="w-4 h-4 text-[#648B73]" /> : <Copy className="w-4 h-4" />}
+                          {copied ? <Check className="w-4 h-4 text-success" /> : <Copy className="w-4 h-4" />}
                           <span>
                             {copied
                               ? lang === 'th'
@@ -2919,7 +3010,7 @@ export default function CurioHome() {
                           <button
                             type="button"
                             onClick={() => setActiveTab('revenge')}
-                            className="py-2.5 px-4 rounded-xl bg-[#F8EDE8] border border-[#E5C6B8] text-[#83422D] hover:bg-[#F3E1D9] text-[13px] font-medium flex items-center justify-center gap-1.5 transition cursor-pointer"
+                            className="py-2.5 px-4 rounded-xl bg-terracotta-soft border border-terracotta-border text-terracotta-ink hover:opacity-90 text-[13px] font-medium flex items-center justify-center gap-1.5 transition cursor-pointer"
                           >
                             <Swords className="w-4 h-4" />
                             <span>
@@ -2957,7 +3048,7 @@ export default function CurioHome() {
                 <div className="curio-panel rounded-[24px] p-6 sm:p-8 lg:p-10 space-y-6">
                   <div className="flex flex-wrap items-center justify-between gap-3">
                     <div className="flex items-center gap-2.5">
-                      <span className="text-xs font-semibold px-3 py-0.5 rounded-full bg-accent-soft text-[#6B4D27]">
+                      <span className="text-xs font-semibold px-3 py-0.5 rounded-full bg-accent-soft text-accent-ink">
                         {currentQuizWord.exam}
                       </span>
                       <span className="text-[13px] font-mono text-ink-secondary tabular-nums">
@@ -2967,8 +3058,8 @@ export default function CurioHome() {
 
                     <div className="flex items-center gap-2">
                       {studyMode === 'sprint' && (
-                        <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-[#F8ECEA] border border-[#E6C7C3] text-xs font-semibold text-[#7D3A34] tabular-nums">
-                          <Clock className="w-3.5 h-3.5 text-[#BB6C65]" />
+                        <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-error-soft border border-error-border text-xs font-semibold text-error-ink tabular-nums">
+                          <Clock className="w-3.5 h-3.5 text-error" />
                           {timeLeft}s
                         </span>
                       )}
@@ -2996,7 +3087,7 @@ export default function CurioHome() {
                   </div>
 
                   <div className="py-2 space-y-2">
-                    <p className="text-xs font-semibold text-ink-secondary">
+                    <p className="text-[11px] font-semibold uppercase tracking-[0.12em] text-ink-secondary/75">
                       {lang === 'th' ? 'เลือกคำที่เหมาะกับบริบทที่สุด' : 'Select the word that best completes the sentence'}
                     </p>
                     <p className="font-editorial text-[26px] sm:text-[32px] leading-[1.38] text-ink">
@@ -3015,12 +3106,12 @@ export default function CurioHome() {
                         'bg-surface border-line text-ink hover:border-accent hover:bg-paper';
                       if (answered && isCorrect) {
                         cls =
-                          'curio-success-pop bg-[#EAF3ED] border-[#648B73] text-[#234330] font-medium';
+                          'curio-success-pop bg-success-soft border-success-border text-success-ink font-medium';
                       } else if (answered && isSelected && !isCorrect) {
                         cls =
-                          'curio-gentle-shake bg-[#F8ECEA] border-[#BB6C65] text-[#7D3A34]';
+                          'curio-gentle-shake bg-error-soft border-error-border text-error-ink';
                       } else if (answered) {
-                        cls = 'bg-surface border-line text-ink-secondary';
+                        cls = 'bg-surface border-line text-ink-secondary/75';
                       }
 
                       return (
@@ -3032,16 +3123,16 @@ export default function CurioHome() {
                           className={`min-h-[56px] px-4 py-3.5 rounded-[14px] border text-left text-[15px] flex items-center justify-between gap-3 transition cursor-pointer disabled:cursor-default ${cls}`}
                         >
                           <span className="flex items-center gap-3">
-                            <span className="w-6 h-6 rounded-full bg-surface-muted text-ink-secondary text-xs font-semibold flex items-center justify-center shrink-0">
+                            <span className="w-6 h-6 rounded-full bg-surface-muted text-ink-secondary text-[11px] font-semibold flex items-center justify-center shrink-0">
                               {letter}
                             </span>
                             <span>{opt}</span>
                           </span>
                           {answered && isCorrect && (
-                            <CheckCircle2 className="w-4 h-4 text-[#648B73] shrink-0" />
+                            <CheckCircle2 className="w-4 h-4 text-success shrink-0" />
                           )}
                           {answered && isSelected && !isCorrect && (
-                            <XCircle className="w-4 h-4 text-[#BB6C65] shrink-0" />
+                            <XCircle className="w-4 h-4 text-error shrink-0" />
                           )}
                         </button>
                       );
@@ -3054,8 +3145,8 @@ export default function CurioHome() {
                         <p
                           className={`text-xs font-semibold ${
                             quizChoice === currentQuizWord.cloze.answer_index
-                              ? 'text-[#355A44]'
-                              : 'text-[#83422D]'
+                              ? 'text-success-ink'
+                              : 'text-terracotta-ink'
                           }`}
                         >
                           {quizChoice === currentQuizWord.cloze.answer_index
@@ -3104,8 +3195,8 @@ export default function CurioHome() {
           <section className="max-w-[840px] mx-auto space-y-6">
             {session?.done ? (
               <div className="curio-fade-slide curio-panel rounded-[24px] p-8 sm:p-10 text-center space-y-6 max-w-xl mx-auto">
-                <span className="inline-flex items-center gap-1.5 text-xs font-semibold px-3 py-1 rounded-full bg-[#EAF3ED] text-[#355A44]">
-                  <CheckCircle2 className="w-3.5 h-3.5 text-[#648B73]" />
+                <span className="inline-flex items-center gap-1.5 text-xs font-semibold px-3 py-1 rounded-full bg-success-soft text-success-ink">
+                  <CheckCircle2 className="w-3.5 h-3.5 text-success" />
                   <span>{lang === 'th' ? 'จบรอบทบทวนแล้ว' : 'Review Session Complete'}</span>
                 </span>
                 <h2 className="font-editorial text-[36px] sm:text-[42px] leading-tight text-ink">
@@ -3115,8 +3206,8 @@ export default function CurioHome() {
                 <dl className="grid grid-cols-3 gap-3">
                   {[
                     [session.ids.length, lang === 'th' ? 'คำที่ทบทวน' : 'Reviewed', 'text-ink'],
-                    [session.won, lang === 'th' ? 'ตอบถูก' : 'Defeated', 'text-[#648B73]'],
-                    [session.ids.length - session.won, lang === 'th' ? 'ทวนซ้ำพรุ่งนี้' : 'Retry Next', 'text-[#C47E66]'],
+                    [session.won, lang === 'th' ? 'ตอบถูก' : 'Defeated', 'text-success'],
+                    [session.ids.length - session.won, lang === 'th' ? 'ทวนซ้ำพรุ่งนี้' : 'Retry Next', 'text-terracotta'],
                   ].map(([n, label, colorCls]) => (
                     <div key={String(label)} className="rounded-2xl bg-paper border border-line py-4 px-2">
                       <dd className={`font-editorial text-[36px] leading-none tabular-nums ${colorCls}`}>{n}</dd>
@@ -3150,13 +3241,13 @@ export default function CurioHome() {
 
                 <div className="h-1 w-full rounded-full bg-surface-muted overflow-hidden">
                   <div
-                    className="h-full bg-[#648B73] transition-all duration-300"
+                    className="h-full bg-success transition-all duration-300"
                     style={{ width: `${((session.i + 1) / session.ids.length) * 100}%` }}
                   />
                 </div>
 
                 <div className="space-y-2 py-1">
-                  <p className="text-[12px] font-semibold text-accent-ink">
+                  <p className="text-[12px] font-semibold uppercase tracking-[0.1em] text-accent-ink">
                     {session.q.kind === 'cloze'
                       ? lang === 'th'
                         ? 'เติมคำให้ถูกบริบท'
@@ -3188,22 +3279,22 @@ export default function CurioHome() {
                         onClick={() => answerRevenge(opt)}
                         className={`w-full min-h-[56px] px-4 py-3.5 rounded-[14px] border text-left text-[15px] flex items-center justify-between gap-3 transition cursor-pointer disabled:cursor-default ${
                           right
-                            ? 'curio-success-pop bg-[#EAF3ED] border-[#648B73] text-[#234330] font-medium'
+                            ? 'curio-success-pop bg-success-soft border-success-border text-success-ink font-medium'
                             : bad
-                            ? 'curio-gentle-shake bg-[#F8ECEA] border-[#BB6C65] text-[#7D3A34]'
+                            ? 'curio-gentle-shake bg-error-soft border-error-border text-error-ink'
                             : answered
-                            ? 'bg-surface border-line text-ink-secondary'
+                            ? 'bg-surface border-line text-ink-secondary/75'
                             : 'bg-surface border-line text-ink hover:border-accent hover:bg-paper'
                         }`}
                       >
                         <span className="flex items-center gap-3">
-                          <span className="w-6 h-6 rounded-full bg-surface-muted text-ink-secondary text-xs font-semibold flex items-center justify-center shrink-0">
+                          <span className="w-6 h-6 rounded-full bg-surface-muted text-ink-secondary text-[11px] font-semibold flex items-center justify-center shrink-0">
                             {letter}
                           </span>
                           <span>{opt}</span>
                         </span>
-                        {right && <CheckCircle2 className="w-4 h-4 text-[#648B73] shrink-0" />}
-                        {bad && <XCircle className="w-4 h-4 text-[#BB6C65] shrink-0" />}
+                        {right && <CheckCircle2 className="w-4 h-4 text-success shrink-0" />}
+                        {bad && <XCircle className="w-4 h-4 text-error shrink-0" />}
                       </button>
                     );
                   })}
@@ -3215,7 +3306,7 @@ export default function CurioHome() {
                       <span className="font-editorial text-[20px] mr-2">{sessionWord.word}</span>
                       <span className="text-ink-secondary">{sessionWord.thai}</span>
                       {sessionWord.cloze && (
-                        <p className="mt-2 text-[#4C443C]">
+                        <p className="mt-2 text-ink-secondary">
                           {lang === 'th' ? sessionWord.cloze.explanation_th : sessionWord.cloze.explanation_en}
                         </p>
                       )}
@@ -3239,7 +3330,7 @@ export default function CurioHome() {
             ) : (
               <div className="space-y-8">
                 <div className="space-y-1">
-                  <p className="text-xs font-semibold text-accent-ink">
+                  <p className="text-[11px] font-semibold uppercase tracking-[0.12em] text-accent-ink">
                     {lang === 'th' ? 'ระบบทบทวนเว้นระยะ (Spaced Repetition)' : 'Spaced Repetition Review'}
                   </p>
                   <h2 className="font-editorial text-[34px] sm:text-[40px] leading-tight text-ink">
@@ -3248,20 +3339,20 @@ export default function CurioHome() {
                 </div>
 
                 <div className="grid grid-cols-1 md:grid-cols-12 gap-5">
-                  <div className="md:col-span-7 rounded-[22px] bg-ink text-surface p-7 flex flex-col justify-between gap-6">
+                  <div className="md:col-span-7 rounded-[22px] bg-[#161310] text-[#FAF6F0] border border-[#C99A45]/35 p-7 flex flex-col justify-between gap-6">
                     <div className="space-y-2">
-                      <span className="text-xs font-semibold text-accent-soft">
+                      <span className="text-[11px] font-semibold uppercase tracking-[0.14em] text-[#F1E5D2]">
                         {lang === 'th' ? 'เป้าหมายวันนี้' : "Today's Priority"}
                       </span>
                       <div className="flex items-baseline gap-3">
                         <span className="font-editorial text-[64px] leading-none tabular-nums">
                           {dueWords.length}
                         </span>
-                        <span className="text-[15px] text-line-strong">
+                        <span className="text-[15px] text-[#D3C6B4]">
                           {lang === 'th' ? 'คำที่ถึงรอบทบทวนวันนี้' : 'words ready for review'}
                         </span>
                       </div>
-                      <p className="text-[13px] text-ink-secondary leading-relaxed">
+                      <p className="text-[13px] text-[#A49A8C] leading-relaxed">
                         {dueWords.length > 0
                           ? lang === 'th'
                             ? 'ทบทวนสั้น ๆ ตอนนี้จะช่วยให้สมองย้ายคำศัพท์เข้าสู่ความจำระยะยาวได้แม่นที่สุด'
@@ -3276,7 +3367,7 @@ export default function CurioHome() {
                       type="button"
                       onClick={startRevenge}
                       disabled={dueWords.length === 0}
-                      className="w-full py-3 px-5 rounded-xl bg-surface text-ink hover:bg-accent-soft font-semibold text-[14px] transition cursor-pointer disabled:opacity-40 disabled:cursor-not-allowed"
+                      className="w-full py-3 px-5 rounded-xl bg-[#FAF6F0] text-[#211D1A] hover:bg-[#F1E5D2] font-semibold text-[14px] transition cursor-pointer disabled:opacity-40 disabled:cursor-not-allowed"
                     >
                       {lang === 'th' ? 'เริ่มทบทวนแก้มือ (Start Revenge)' : 'Start Revenge'}
                     </button>
@@ -3284,13 +3375,13 @@ export default function CurioHome() {
 
                   <div className="md:col-span-5 curio-panel rounded-[22px] p-6 flex flex-col justify-between gap-5">
                     <div className="space-y-4">
-                      <span className="text-xs font-semibold text-ink-secondary">
+                      <span className="text-[11px] font-semibold uppercase tracking-[0.12em] text-ink-secondary/75">
                         {lang === 'th' ? 'ภาพรวมความแม่นยำ' : 'Mastery Progress'}
                       </span>
 
                       <div className="grid grid-cols-2 gap-3">
                         <div className="rounded-2xl bg-paper border border-line p-3.5">
-                          <div className="font-editorial text-[32px] leading-none text-[#648B73] tabular-nums">
+                          <div className="font-editorial text-[32px] leading-none text-success tabular-nums">
                             {masteredCount}
                           </div>
                           <div className="text-[12px] text-ink-secondary mt-1.5">
@@ -3317,11 +3408,11 @@ export default function CurioHome() {
                       </div>
                       <div className="h-1.5 rounded-full bg-surface-muted overflow-hidden">
                         <div
-                          className="h-full bg-[#648B73] transition-all duration-300"
+                          className="h-full bg-success transition-all duration-300"
                           style={{ width: `${tracked.length ? (masteredCount / tracked.length) * 100 : 0}%` }}
                         />
                       </div>
-                      <p className="text-[12px] text-ink-secondary">
+                      <p className="text-[12px] text-ink-secondary/75">
                         {lang === 'th' ? 'รอบทบทวน: 1 → 3 → 7 → 14 → 30 วัน' : 'Schedule: 1 → 3 → 7 → 14 → 30 days'}
                       </p>
                     </div>
@@ -3335,7 +3426,7 @@ export default function CurioHome() {
 
                   {fighting.length === 0 ? (
                     <div className="curio-card rounded-[20px] p-8 sm:p-10 text-center space-y-4">
-                      <div className="w-11 h-11 rounded-full bg-[#EAF3ED] text-[#648B73] flex items-center justify-center mx-auto">
+                      <div className="w-11 h-11 rounded-full bg-success-soft text-success flex items-center justify-center mx-auto">
                         <Sparkles className="w-5 h-5" />
                       </div>
                       <div className="space-y-1 max-w-md mx-auto">
@@ -3393,14 +3484,14 @@ export default function CurioHome() {
                                 <p className="font-editorial text-[22px] leading-tight text-ink truncate">
                                   {w.word}
                                 </p>
-                                <span className="text-xs text-ink-secondary">{w.exam}</span>
+                                <span className="text-[11px] text-ink-secondary/75">{w.exam}</span>
                               </div>
                               <p className="text-[13px] text-ink-secondary truncate mt-0.5">{w.thai}</p>
-                              <p className="text-[12px] text-ink-secondary mt-1">
+                              <p className="text-[12px] text-ink-secondary/75 mt-1">
                                 {lang === 'th' ? 'กำหนดทบทวน:' : 'Next review:'} {card.due}
                               </p>
                             </div>
-                            <span className={`shrink-0 text-xs font-medium px-2.5 py-1 rounded-full ${st.cls}`}>
+                            <span className={`shrink-0 text-[11px] font-medium px-2.5 py-1 rounded-full ${st.cls}`}>
                               {st[lang]}
                             </span>
                           </div>
@@ -3419,7 +3510,7 @@ export default function CurioHome() {
           <section className="space-y-6">
             <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-4 pb-5 border-b border-line">
               <div className="space-y-1">
-                <p className="text-xs font-semibold text-accent-ink">
+                <p className="text-[11px] font-semibold uppercase tracking-[0.12em] text-accent-ink">
                   {lang === 'th' ? 'คลังคำศัพท์ส่วนตัว' : 'Personal Vocabulary Archive'}
                 </p>
                 <h2 className="font-editorial text-[34px] sm:text-[40px] leading-tight text-ink">
@@ -3470,13 +3561,13 @@ export default function CurioHome() {
                   <span className="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full bg-surface-muted text-ink-secondary">
                     {lang === 'th' ? 'ยังไม่เริ่มฝึก' : 'Unstarted'}
                   </span>
-                  <span className="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full bg-accent-soft text-[#6B4D27]">
+                  <span className="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full bg-accent-soft text-accent-ink">
                     {lang === 'th' ? 'ฝึกแล้ว' : 'Practiced'}
                   </span>
-                  <span className="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full bg-[#EAF3ED] text-[#355A44]">
+                  <span className="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full bg-success-soft text-success-ink">
                     {lang === 'th' ? 'กำลังแม่นยำ' : 'Improving'}
                   </span>
-                  <span className="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full bg-ink text-accent-soft">
+                  <span className="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full bg-ink text-surface">
                     {lang === 'th' ? 'จำได้แม่นแล้ว' : 'Mastered'}
                   </span>
                 </div>
@@ -3495,11 +3586,11 @@ export default function CurioHome() {
                       >
                         <div className="flex items-start justify-between gap-2">
                           <div className="flex items-center gap-1.5 flex-wrap">
-                            <span className="text-xs font-semibold px-2.5 py-0.5 rounded-full bg-paper border border-line text-ink-secondary">
+                            <span className="text-[11px] font-semibold px-2.5 py-0.5 rounded-full bg-paper border border-line text-ink-secondary">
                               {item.exam}
                             </span>
                             {isSaved && (
-                              <span className="inline-flex items-center gap-1 text-xs font-medium px-2 py-0.5 rounded-full bg-accent-soft/80 text-[#6B4D27]">
+                              <span className="inline-flex items-center gap-1 text-[11px] font-medium px-2 py-0.5 rounded-full bg-accent-soft text-accent-ink">
                                 <Bookmark className="w-2.5 h-2.5 fill-accent text-accent" />
                                 {lang === 'th' ? 'บันทึกไว้' : 'Saved'}
                               </span>
@@ -3538,7 +3629,7 @@ export default function CurioHome() {
                         </div>
 
                         <div className="flex items-center justify-between gap-2 pt-3 border-t border-line">
-                          <span className={`text-xs font-medium px-2.5 py-0.5 rounded-full ${meta.badgeCls}`}>
+                          <span className={`text-[11px] font-medium px-2.5 py-0.5 rounded-full ${meta.badgeCls}`}>
                             {meta[lang]}
                           </span>
                           <button
@@ -3547,12 +3638,10 @@ export default function CurioHome() {
                               setActiveExam(item.exam);
                               setSelectedWordId(item.id);
                               revealWord(item.id);
+                              setActiveLens(learned ? 'traps' : 'cloze');
                               setActiveTab('map');
-                              if (!learned) {
-                                window.setTimeout(() => document.getElementById('quick-cloze')?.scrollIntoView({ block: 'start' }), 100);
-                              }
                             }}
-                            className="text-[12px] font-medium text-ink hover:text-accent-ink transition cursor-pointer"
+                            className="text-[12px] font-medium text-ink hover:text-accent transition cursor-pointer"
                           >
                             {learned
                               ? lang === 'th'
@@ -3608,17 +3697,17 @@ export default function CurioHome() {
                       <div className="space-y-3">
                         <div className="flex items-center justify-between gap-2">
                           <div className="flex items-center gap-1.5">
-                            <span className="text-xs font-semibold px-2.5 py-0.5 rounded-full bg-accent-soft text-[#6B4D27]">
+                            <span className="text-[11px] font-semibold px-2.5 py-0.5 rounded-full bg-accent-soft text-accent-ink">
                               {item.exam}
                             </span>
-                            <span className={`text-xs font-medium px-2 py-0.5 rounded-full ${meta.badgeCls}`}>
+                            <span className={`text-[11px] font-medium px-2 py-0.5 rounded-full ${meta.badgeCls}`}>
                               {meta[lang]}
                             </span>
                           </div>
                           <button
                             type="button"
                             onClick={() => toggleVault(item.id)}
-                            className="text-[12px] text-ink-secondary hover:text-[#BB6C65] transition cursor-pointer"
+                            className="text-[12px] text-ink-secondary/75 hover:text-error transition cursor-pointer"
                           >
                             {lang === 'th' ? 'เอาออก' : 'Remove'}
                           </button>
@@ -3638,7 +3727,7 @@ export default function CurioHome() {
                                 onClick={() => speakWord(item.word)}
                                 className={`p-1.5 rounded-full border transition cursor-pointer ${
                                   speakingText === item.word
-                                    ? 'bg-ink border-ink text-accent-soft'
+                                    ? 'bg-ink border-ink text-surface'
                                     : 'bg-paper border-line text-ink-secondary hover:border-accent'
                                 }`}
                                 aria-label={`Listen to ${item.word}`}
@@ -3651,7 +3740,7 @@ export default function CurioHome() {
                         </div>
 
                         {item.trap_pair && (
-                          <p className="text-[13px] text-[#83422D] bg-[#F8EDE8] border border-[#E5C6B8] rounded-xl px-3.5 py-2.5 leading-relaxed">
+                          <p className="text-[13px] text-terracotta-ink bg-terracotta-soft border border-terracotta-border rounded-xl px-3.5 py-2.5 leading-relaxed">
                             {item.trap_pair}
                           </p>
                         )}
@@ -3666,7 +3755,7 @@ export default function CurioHome() {
                             revealWord(item.id);
                             setActiveTab('map');
                           }}
-                          className="text-[13px] font-medium text-ink hover:text-accent-ink transition cursor-pointer"
+                          className="text-[13px] font-medium text-ink hover:text-accent transition cursor-pointer"
                         >
                           {lang === 'th' ? 'เปิดดูในหน้าสำรวจ →' : 'Open in Word Explorer →'}
                         </button>
@@ -3683,36 +3772,19 @@ export default function CurioHome() {
       {/* CURIO PRO MEMBERSHIP MODAL (For locked word preview pills) */}
       {showUnlockModal && (
         <div
-          className="fixed inset-0 z-50 bg-ink/45 backdrop-blur-[2px] flex items-center justify-center p-4"
+          className="fixed inset-0 z-50 bg-black/50 backdrop-blur-[2px] flex items-center justify-center p-4"
           onClick={() => setShowUnlockModal(false)}
-          onKeyDown={(e) => {
-            if (e.key === 'Escape') setShowUnlockModal(false);
-            if (e.key !== 'Tab') return;
-            const items = e.currentTarget.querySelectorAll<HTMLElement>('a[href], button');
-            const first = items[0];
-            const last = items[items.length - 1];
-            if (e.shiftKey && document.activeElement === first) {
-              e.preventDefault();
-              last.focus();
-            } else if (!e.shiftKey && document.activeElement === last) {
-              e.preventDefault();
-              first.focus();
-            }
-          }}
         >
           <div
-            role="dialog"
-            aria-modal="true"
-            aria-labelledby="pro-modal-title"
             className="curio-fade-slide curio-panel max-w-md w-full rounded-[24px] p-6 sm:p-7 space-y-6"
             onClick={(e) => e.stopPropagation()}
           >
             <div className="flex items-start justify-between gap-4">
               <div className="space-y-1">
-                <span className="text-xs font-semibold text-accent-ink">
+                <span className="text-[11px] font-semibold uppercase tracking-[0.14em] text-accent-ink">
                   {lang === 'th' ? 'เร็วๆ นี้' : 'Coming Soon'}
                 </span>
-                <h3 id="pro-modal-title" className="font-editorial text-[32px] leading-tight text-ink">
+                <h3 className="font-editorial text-[32px] leading-tight text-ink">
                   {lang === 'th' ? 'สมาชิก Curio Pro' : 'Curio Pro Membership'}
                 </h3>
                 <p className="text-[13px] text-ink-secondary">
@@ -3723,7 +3795,6 @@ export default function CurioHome() {
               </div>
 
               <button
-                autoFocus
                 type="button"
                 onClick={() => setShowUnlockModal(false)}
                 className="btn-tertiary w-8 h-8 rounded-full flex items-center justify-center cursor-pointer shrink-0"
@@ -3742,14 +3813,14 @@ export default function CurioHome() {
                 ['ชุดคำพิเศษ TGAT1, A-Level และ TOEIC', 'TGAT1, A-Level and TOEIC packs'],
               ].map(([th, en]) => (
                 <li key={en} className="flex items-start gap-3 text-[14px] text-ink">
-                  <Check className="w-4 h-4 mt-0.5 shrink-0 text-[#648B73]" />
+                  <Check className="w-4 h-4 mt-0.5 shrink-0 text-success" />
                   <span>{lang === 'th' ? th : en}</span>
                 </li>
               ))}
             </ul>
 
-            <div className="rounded-2xl bg-[#EAF3ED] border border-[#C6DDD0] px-4 py-3.5 text-[13px] text-[#355A44] flex items-start gap-2.5">
-              <ShieldCheck className="w-4 h-4 shrink-0 mt-0.5 text-[#648B73]" />
+            <div className="rounded-2xl bg-success-soft border border-success-border px-4 py-3.5 text-[13px] text-success-ink flex items-start gap-2.5">
+              <ShieldCheck className="w-4 h-4 shrink-0 mt-0.5 text-success" />
               <span>
                 {lang === 'th'
                   ? 'ยังไม่เปิดรับชำระเงิน คำที่เรียนแล้วทบทวนได้ฟรีเสมอ'

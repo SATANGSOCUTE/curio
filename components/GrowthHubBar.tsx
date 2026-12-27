@@ -31,6 +31,20 @@ import {
 
 interface GrowthHubBarProps {
   words: VocabItem[];
+  activeExam?: ExamTrack;
+  urgencyPack?: UrgencyPackKey;
+  onChangePack?: (pack: UrgencyPackKey) => void;
+  progress?: Progress;
+  solvedIds?: string[];
+  today: string;
+  lang: 'th' | 'en';
+  supabase: ReturnType<typeof createBrowserClient> | null;
+  onRecordDailyAnswer: (wordId: string, word: string, exam: ExamTrack, correct: boolean) => void;
+  onDailyOpenChange?: (open: boolean) => void;
+}
+
+interface UrgencyPackPickerProps {
+  words: VocabItem[];
   activeExam: ExamTrack;
   urgencyPack: UrgencyPackKey;
   onChangePack: (pack: UrgencyPackKey) => void;
@@ -38,8 +52,6 @@ interface GrowthHubBarProps {
   solvedIds: string[];
   today: string;
   lang: 'th' | 'en';
-  supabase: ReturnType<typeof createBrowserClient> | null;
-  onRecordDailyAnswer: (wordId: string, word: string, exam: ExamTrack, correct: boolean) => void;
 }
 
 interface CommunityStats {
@@ -54,7 +66,7 @@ export function GrowthHubBar({
   supabase,
   onRecordDailyAnswer,
   onDailyOpenChange,
-}: { onDailyOpenChange: (open: boolean) => void } & Pick<GrowthHubBarProps, 'words' | 'today' | 'lang' | 'supabase' | 'onRecordDailyAnswer'>) {
+}: GrowthHubBarProps) {
   const dailyQuestion = useMemo(() => getDailyTrapQuestion(words, today), [words, today]);
   const [dailyOpen, setDailyOpen] = useState(false);
   const [dailyRecord, setDailyRecord] = useState<DailyTrapRecord | null>(null);
@@ -127,7 +139,7 @@ export function GrowthHubBar({
         <div className="lg:col-span-12 curio-panel rounded-[20px] p-4 sm:p-5 space-y-4">
           <div className="flex flex-wrap items-center justify-between gap-3">
             <div className="flex items-center gap-3 min-w-0">
-              <div className="w-9 h-9 rounded-[12px] bg-accent-soft text-[#6B4D27] flex items-center justify-center shrink-0">
+              <div className="w-9 h-9 rounded-[12px] bg-accent-soft text-accent-ink flex items-center justify-center shrink-0">
                 <Calendar className="w-4 h-4" />
               </div>
               <div className="min-w-0">
@@ -158,8 +170,9 @@ export function GrowthHubBar({
             <button
               type="button"
               onClick={() => {
-                setDailyOpen(!dailyOpen);
-                onDailyOpenChange(!dailyOpen);
+                const nextOpen = !dailyOpen;
+                setDailyOpen(nextOpen);
+                onDailyOpenChange?.(nextOpen);
               }}
               className={`px-3.5 py-2 rounded-xl text-xs font-semibold cursor-pointer shrink-0 ${
                 dailyRecord ? 'btn-secondary' : 'btn-primary'
@@ -198,17 +211,17 @@ export function GrowthHubBar({
                       onClick={() => handleDailyPick(idx)}
                       className={`px-4 py-3 rounded-xl border text-left text-sm flex items-center justify-between gap-2 transition cursor-pointer disabled:cursor-default ${
                         done && isRight
-                          ? 'bg-[#EAF3ED] border-[#648B73] text-[#234330] font-medium'
+                          ? 'bg-success-soft border-success-border text-success-ink font-medium'
                           : done && isPicked && !isRight
-                          ? 'bg-[#F8ECEA] border-[#BB6C65] text-[#7D3A34]'
+                          ? 'bg-error-soft border-error-border text-error-ink'
                           : done
                           ? 'bg-surface border-line text-ink-secondary'
                           : 'btn-secondary'
                       }`}
                     >
                       <span>{opt}</span>
-                      {done && isRight && <CheckCircle2 className="w-4 h-4 text-[#648B73]" />}
-                      {done && isPicked && !isRight && <XCircle className="w-4 h-4 text-[#BB6C65]" />}
+                      {done && isRight && <CheckCircle2 className="w-4 h-4 text-success" />}
+                      {done && isPicked && !isRight && <XCircle className="w-4 h-4 text-error" />}
                     </button>
                   );
                 })}
@@ -250,8 +263,15 @@ export function GrowthHubBar({
 }
 
 export function UrgencyPackPicker({
-  words, activeExam, urgencyPack, onChangePack, progress, solvedIds, today, lang,
-}: Pick<GrowthHubBarProps, 'words' | 'activeExam' | 'urgencyPack' | 'onChangePack' | 'progress' | 'solvedIds' | 'today' | 'lang'>) {
+  words,
+  activeExam,
+  urgencyPack,
+  onChangePack,
+  progress,
+  solvedIds,
+  today,
+  lang,
+}: UrgencyPackPickerProps) {
   const examWords = words.filter((w) => w.exam === activeExam);
   return (
     <select
@@ -282,9 +302,9 @@ export function StoryTicketButton(props: StoryTicketOptions) {
     <button
       type="button"
       onClick={handleClick}
-      className="w-full py-3 px-4 rounded-xl bg-accent-soft border border-[#D8BE95] text-[#6B4D27] hover:bg-[#E9D7BC] text-[14px] font-semibold flex items-center justify-center gap-2 transition cursor-pointer"
+      className="w-full py-3 px-4 rounded-xl bg-accent-soft border border-accent-border text-accent-ink hover:opacity-90 text-[14px] font-semibold flex items-center justify-center gap-2 transition cursor-pointer"
     >
-      {saved ? <Check className="w-4 h-4 text-[#355A44]" /> : <Share2 className="w-4 h-4" />}
+      {saved ? <Check className="w-4 h-4 text-success" /> : <Share2 className="w-4 h-4" />}
       <span>
         {saved
           ? props.lang === 'th'

@@ -1,5 +1,7 @@
 import type { Metadata } from 'next';
 import { Fraunces, IBM_Plex_Sans_Thai, Inter } from 'next/font/google';
+import { Analytics } from '@vercel/analytics/next';
+import { ThemeProvider } from '@/components/ThemeProvider';
 import './globals.css';
 
 const fraunces = Fraunces({
@@ -30,6 +32,20 @@ export const metadata: Metadata = {
     'แพลตฟอร์มเรียนรู้คำศัพท์ภาษาอังกฤษเชิงลึก คำแฝด รากศัพท์ และบริบทข้อสอบ TGAT1, A-Level และ TOEIC',
 };
 
+const themeInitScript = `
+(function() {
+  try {
+    var saved = localStorage.getItem('curio-theme');
+    var allowed = ['amber', 'paper', 'midnight', 'blush', 'system'];
+    var pref = allowed.indexOf(saved) !== -1 ? saved : 'amber';
+    var resolved = pref === 'system'
+      ? (window.matchMedia('(prefers-color-scheme: dark)').matches ? 'midnight' : 'amber')
+      : pref;
+    document.documentElement.setAttribute('data-theme', resolved);
+  } catch (e) {}
+})();
+`;
+
 export default function RootLayout({
   children,
 }: Readonly<{
@@ -38,9 +54,17 @@ export default function RootLayout({
   return (
     <html
       lang="th"
+      data-theme="amber"
+      suppressHydrationWarning
       className={`${fraunces.variable} ${inter.variable} ${ibmThai.variable}`}
     >
-      <body className="antialiased bg-[#F7F4EC] text-[#211D1A]">{children}</body>
+      <head>
+        <script dangerouslySetInnerHTML={{ __html: themeInitScript }} />
+      </head>
+      <body className="min-h-screen antialiased">
+        <ThemeProvider>{children}</ThemeProvider>
+        <Analytics />
+      </body>
     </html>
   );
 }
