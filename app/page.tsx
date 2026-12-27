@@ -1974,7 +1974,7 @@ export default function CurioHome() {
       {/* GLOBAL APPLICATION HEADER */}
       <header className="sticky top-0 z-30 bg-paper/92 backdrop-blur-md border-b border-line">
         <div className="max-w-[1160px] mx-auto px-4 sm:px-6 lg:px-8 h-16 flex items-center justify-between gap-2">
-          <div className="flex items-center gap-3 min-w-0">
+          <div className="flex items-center gap-2.5 shrink-0">
             <div className="w-8 h-8 rounded-[10px] bg-ink text-surface flex items-center justify-center shrink-0">
               <span className="font-editorial text-[20px] leading-none">C</span>
             </div>
@@ -2002,7 +2002,7 @@ export default function CurioHome() {
             <button
               type="button"
               onClick={handleToggleStudyMode}
-              className={`h-8 px-2.5 sm:px-3 rounded-full text-xs font-medium inline-flex items-center gap-1.5 cursor-pointer transition ${
+              className={`hidden md:inline-flex h-8 px-2.5 sm:px-3 rounded-full text-xs font-medium items-center gap-1.5 cursor-pointer transition ${
                 studyMode === 'sprint'
                   ? 'bg-terracotta-soft border border-terracotta-border text-terracotta-ink'
                   : 'bg-surface border border-line text-ink-secondary hover:text-ink hover:border-line-strong'
@@ -2025,7 +2025,7 @@ export default function CurioHome() {
             <button
               type="button"
               onClick={() => setLargeText((v) => !v)}
-              className={`h-8 px-2.5 rounded-full text-xs font-medium border cursor-pointer transition ${
+              className={`hidden sm:inline-flex items-center justify-center h-8 px-2.5 rounded-full text-xs font-medium border cursor-pointer transition ${
                 largeText
                   ? 'bg-accent-soft border-accent-border text-accent-ink'
                   : 'bg-surface border-line text-ink-secondary hover:text-ink'
