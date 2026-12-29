@@ -27,6 +27,7 @@ import {
   Lock,
   Repeat2,
   RotateCcw,
+  Search,
   ShieldCheck,
   Sparkles,
   Swords,
@@ -54,6 +55,7 @@ type TabKey = 'map' | 'quiz' | 'revenge' | 'vault';
 type CardLens = 'traps' | 'roots' | 'cloze';
 type VaultSubTab = 'collection' | 'saved';
 type StampTier = 'none' | 'bronze' | 'emerald' | 'gold';
+type StatusFilter = 'all' | 'unstarted' | 'review' | 'mastered';
 
 const EXAMS: { key: ExamTrack; label: string; subTh: string; subEn: string }[] = [
   { key: 'TGAT1', label: 'TGAT1', subTh: 'ศัพท์ลวงและสำนวนออกบ่อย', subEn: 'Core traps & phrasal verbs' },
@@ -1898,6 +1900,8 @@ export default function CurioHome() {
   const [studyMode, setStudyMode] = useState<StudyMode>('cozy');
   const [activeExam, setActiveExam] = useState<ExamTrack>('TGAT1');
   const [urgencyPack, setUrgencyPack] = useState<UrgencyPackKey>('all');
+  const [searchQuery, setSearchQuery] = useState<string>('');
+  const [statusFilter, setStatusFilter] = useState<StatusFilter>('all');
   const [activeTab, setActiveTab] = useState<TabKey>('map');
   const [activeLens, setActiveLens] = useState<CardLens>('traps');
   const [vaultSubTab, setVaultSubTab] = useState<VaultSubTab>('collection');
@@ -2126,7 +2130,7 @@ export default function CurioHome() {
     };
   }, [supabase]);
 
-  const examWords = useMemo(
+  const baseExamWords = useMemo(
     () =>
       filterByUrgencyPack(
         words.filter((w) => w.exam === activeExam),
@@ -2137,6 +2141,45 @@ export default function CurioHome() {
       ),
     [words, activeExam, urgencyPack, progress, solvedIds, today]
   );
+
+  const getWordFilterBucket = useCallback(
+    (item: VocabItem): Exclude<StatusFilter, 'all'> => {
+      const card = progress.cards[item.id];
+      if (card) {
+        return statusOf(card, today) === 'mastered' ? 'mastered' : 'review';
+      }
+      return solvedIds.includes(item.id) ? 'mastered' : 'unstarted';
+    },
+    [progress.cards, solvedIds, today]
+  );
+
+  const statusCounts = useMemo(() => {
+    const counts = { all: baseExamWords.length, unstarted: 0, review: 0, mastered: 0 };
+    for (const item of baseExamWords) {
+      counts[getWordFilterBucket(item)] += 1;
+    }
+    return counts;
+  }, [baseExamWords, getWordFilterBucket]);
+
+  const examWords = useMemo(() => {
+    const q = searchQuery.trim().toLowerCase();
+    return baseExamWords.filter((item) => {
+      if (statusFilter !== 'all' && getWordFilterBucket(item) !== statusFilter) {
+        return false;
+      }
+      if (!q) return true;
+      const inBasic =
+        item.word.toLowerCase().includes(q) ||
+        item.thai.toLowerCase().includes(q) ||
+        (item.pos ?? '').toLowerCase().includes(q) ||
+        (item.trap_pair ?? '').toLowerCase().includes(q) ||
+        (item.root_tree?.root ?? '').toLowerCase().includes(q);
+      if (inBasic) return true;
+      return (item.nodes ?? []).some(
+        (n) => n.word.toLowerCase().includes(q) || n.thai.toLowerCase().includes(q)
+      );
+    });
+  }, [baseExamWords, searchQuery, statusFilter, getWordFilterBucket]);
 
   const currentIdx = useMemo(() => {
     if (examWords.length === 0) return 0;
@@ -2934,16 +2977,90 @@ export default function CurioHome() {
                   </div>
                 )}
 
-                <div className="space-y-2.5">
+                <div className="space-y-3">
                   <div className="flex items-center justify-between px-0.5">
                     <span className="text-[11px] font-semibold uppercase tracking-[0.12em] text-ink-secondary/75">
                       {lang === 'th'
-                        ? `สารบัญคำศัพท์ (${examWords.length})`
-                        : `Word Index (${examWords.length})`}
+                        ? `สารบัญคำศัพท์ (${examWords.length}/${baseExamWords.length})`
+                        : `Word Index (${examWords.length}/${baseExamWords.length})`}
                     </span>
+                    {(searchQuery.trim() !== '' || statusFilter !== 'all') && (
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setSearchQuery('');
+                          setStatusFilter('all');
+                        }}
+                        className="text-[11px] font-medium text-accent-ink hover:underline cursor-pointer"
+                      >
+                        {lang === 'th' ? 'ล้างตัวกรอง' : 'Reset'}
+                      </button>
+                    )}
                   </div>
 
-                  <div className="flex lg:flex-col gap-2 lg:gap-1 overflow-x-auto lg:overflow-visible pb-1 lg:pb-0 -mx-1 px-1 lg:mx-0 lg:px-0">
+                  {/* Search Input (16px on mobile prevents iOS Safari auto-zoom) */}
+                  <div className="relative">
+                    <Search className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 w-3.5 h-3.5 text-ink-secondary/70" />
+                    <input
+                      type="text"
+                      value={searchQuery}
+                      onChange={(e) => setSearchQuery(e.target.value)}
+                      placeholder={
+                        lang === 'th'
+                          ? 'ค้นหาคำศัพท์, ความหมาย หรือคำแฝด...'
+                          : 'Search word, meaning, or trap...'
+                      }
+                      aria-label={lang === 'th' ? 'ค้นหาคำศัพท์' : 'Search vocabulary'}
+                      className="w-full h-9 pl-9 pr-8 rounded-xl bg-surface border border-line focus:border-accent focus:outline-none text-[16px] sm:text-[13px] text-ink placeholder:text-ink-secondary/60 transition"
+                    />
+                    {searchQuery && (
+                      <button
+                        type="button"
+                        onClick={() => setSearchQuery('')}
+                        aria-label={lang === 'th' ? 'ล้างคำค้นหา' : 'Clear search'}
+                        className="!min-h-0 !min-w-0 absolute right-2 top-1/2 -translate-y-1/2 w-6 h-6 rounded-full text-ink-secondary hover:text-ink hover:bg-surface-muted flex items-center justify-center transition cursor-pointer"
+                      >
+                        <X className="w-3.5 h-3.5" />
+                      </button>
+                    )}
+                  </div>
+
+                  {/* Status Filter Pills */}
+                  <div className="flex flex-wrap gap-1.5">
+                    {(
+                      [
+                        { key: 'all' as StatusFilter, th: 'ทั้งหมด', en: 'All', count: statusCounts.all },
+                        { key: 'unstarted' as StatusFilter, th: 'ยังไม่ฝึก', en: 'New', count: statusCounts.unstarted },
+                        { key: 'review' as StatusFilter, th: 'ต้องทวน', en: 'Review', count: statusCounts.review },
+                        { key: 'mastered' as StatusFilter, th: 'ผ่านแล้ว', en: 'Done', count: statusCounts.mastered },
+                      ]
+                    ).map((f) => {
+                      const active = statusFilter === f.key;
+                      return (
+                        <button
+                          key={f.key}
+                          type="button"
+                          onClick={() => setStatusFilter(f.key)}
+                          className={`!min-h-0 !min-w-0 px-2.5 py-1 rounded-full text-[11px] font-medium border transition cursor-pointer inline-flex items-center gap-1 ${
+                            active
+                              ? 'bg-ink text-surface border-ink'
+                              : 'bg-surface border-line text-ink-secondary hover:border-line-strong hover:text-ink'
+                          }`}
+                        >
+                          <span>{lang === 'th' ? f.th : f.en}</span>
+                          <span
+                            className={`tabular-nums text-[10px] ${
+                              active ? 'opacity-80' : 'text-ink-secondary/75'
+                            }`}
+                          >
+                            {f.count}
+                          </span>
+                        </button>
+                      );
+                    })}
+                  </div>
+
+                  <div className="flex lg:flex-col gap-2 lg:gap-1 overflow-x-auto lg:overflow-y-auto lg:max-h-[420px] pb-1 lg:pb-0 lg:pr-1 -mx-1 px-1 lg:mx-0 lg:px-0">
                     {examWords.map((item, idx) => {
                       const selected = currentWord?.id === item.id;
                       const saved = vaultIds.includes(item.id);
@@ -3404,8 +3521,31 @@ export default function CurioHome() {
                     </article>
                   )
                 ) : (
-                  <div className="curio-panel rounded-[20px] p-12 text-center text-sm text-ink-secondary">
-                    {lang === 'th' ? 'ไม่พบคำศัพท์ในหมวดนี้' : 'No words found in this exam track.'}
+                  <div className="curio-panel rounded-[20px] p-10 sm:p-12 text-center space-y-3">
+                    <div className="w-10 h-10 rounded-full bg-surface-muted text-ink-secondary flex items-center justify-center mx-auto">
+                      <Search className="w-4 h-4" />
+                    </div>
+                    <p className="text-[15px] font-medium text-ink">
+                      {searchQuery.trim()
+                        ? lang === 'th'
+                          ? `ไม่พบคำที่ตรงกับ "${searchQuery.trim()}" ในชุด ${activeExam}`
+                          : `No words matching "${searchQuery.trim()}" in ${activeExam}`
+                        : lang === 'th'
+                        ? 'ไม่พบคำศัพท์ตามตัวกรองที่เลือก'
+                        : 'No words match the selected filter.'}
+                    </p>
+                    {(searchQuery.trim() !== '' || statusFilter !== 'all') && (
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setSearchQuery('');
+                          setStatusFilter('all');
+                        }}
+                        className="btn-secondary px-4 py-2 rounded-xl text-xs font-medium cursor-pointer"
+                      >
+                        {lang === 'th' ? 'แสดงคำศัพท์ทั้งหมดในชุดนี้' : 'Show all words in this track'}
+                      </button>
+                    )}
                   </div>
                 )}
 
