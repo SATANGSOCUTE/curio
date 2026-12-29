@@ -27,9 +27,25 @@ const ibmThai = IBM_Plex_Sans_Thai({
 });
 
 export const metadata: Metadata = {
-  title: 'Curio — Where Vocabulary Becomes an Experience',
+  metadataBase: new URL('https://curio-two-livid.vercel.app'),
+  title: 'Curio — คลังศัพท์เชิงลึกและคำลวง TGAT1 • A-Level • TOEIC',
   description:
-    'แพลตฟอร์มเรียนรู้คำศัพท์ภาษาอังกฤษเชิงลึก คำแฝด รากศัพท์ และบริบทข้อสอบ TGAT1, A-Level และ TOEIC',
+    'ฝึกแยกคำแฝดที่ข้อสอบชอบหลอก ถอดรหัสรากศัพท์ และทบทวนเว้นระยะ Spaced Repetition ในหน้าเดียว',
+  openGraph: {
+    title: 'Curio — คลังศัพท์เชิงลึก TGAT1 • A-Level • TOEIC',
+    description:
+      'แยกคำแฝดที่ข้อสอบชอบหลอก ถอดรหัสรากศัพท์ และฝึกควิซพร้อมออกตั๋ว Curio Ticket',
+    url: 'https://curio-two-livid.vercel.app',
+    siteName: 'Curio',
+    locale: 'th_TH',
+    type: 'website',
+  },
+  twitter: {
+    card: 'summary_large_image',
+    title: 'Curio — คลังศัพท์เชิงลึก TGAT1 • A-Level • TOEIC',
+    description:
+      'ฝึกแยกคำแฝดที่ข้อสอบชอบหลอก ถอดรหัสรากศัพท์ และทบทวนเว้นระยะฟรี',
+  },
 };
 
 const themeInitScript = `
