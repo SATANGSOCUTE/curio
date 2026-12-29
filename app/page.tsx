@@ -1205,6 +1205,667 @@ function ConnectedWordsStage({
   );
 }
 
+
+interface ExtendedRootTree {
+  root?: string;
+  meaning_th?: string;
+  meaning_en?: string;
+  prefix?: string;
+  prefix_meaning?: string;
+  root_meaning?: string;
+  suffix?: string;
+  suffix_meaning?: string;
+  relatives?: { word: string; thai: string }[];
+}
+
+type RootDataStatus = 'structured' | 'matched' | 'unparsed' | 'missing';
+
+interface MorphemePiece {
+  role: 'prefix' | 'root' | 'suffix';
+  text: string;
+  meaning?: string;
+}
+
+interface ParsedRootAnalysis {
+  status: RootDataStatus;
+  pieces: MorphemePiece[];
+  coreRootLabel: string;
+  rootMeaning: string;
+  stemsForHighlight: string[];
+  relatives: { word: string; thai: string }[];
+}
+
+const COMMON_PREFIX_HINTS: { affix: string; th: string; en: string }[] = [
+  { affix: 'un', th: 'ไม่ / ตรงข้าม', en: 'not / opposite' },
+  { affix: 'in', th: 'ไม่ / ข้างใน', en: 'not / into' },
+  { affix: 'im', th: 'ไม่ / ข้างใน', en: 'not / into' },
+  { affix: 'ir', th: 'ไม่', en: 'not' },
+  { affix: 'il', th: 'ไม่', en: 'not' },
+  { affix: 're', th: 'อีกครั้ง / กลับ', en: 'again / back' },
+  { affix: 'dis', th: 'แยก / ไม่', en: 'apart / not' },
+  { affix: 'pre', th: 'ก่อน', en: 'before' },
+  { affix: 'post', th: 'หลัง', en: 'after' },
+  { affix: 'sub', th: 'ใต้ / รอง', en: 'under / below' },
+  { affix: 'inter', th: 'ระหว่าง', en: 'between' },
+  { affix: 'trans', th: 'ข้าม / เปลี่ยน', en: 'across / change' },
+  { affix: 'over', th: 'มากเกิน / เหนือ', en: 'excessive / over' },
+  { affix: 'under', th: 'ต่ำกว่า / ใต้', en: 'below / under' },
+  { affix: 'mis', th: 'ผิดพลาด', en: 'wrongly' },
+  { affix: 'de', th: 'ลดลง / แยกออก', en: 'down / away' },
+  { affix: 'con', th: 'ร่วมกัน', en: 'together / with' },
+  { affix: 'com', th: 'ร่วมกัน', en: 'together / with' },
+  { affix: 'ex', th: 'ออก / อดีต', en: 'out / former' },
+  { affix: 'pro', th: 'ไปข้างหน้า / สนับสนุน', en: 'forward / in favor' },
+  { affix: 'anti', th: 'ต่อต้าน', en: 'against' },
+  { affix: 'auto', th: 'ด้วยตนเอง', en: 'self' },
+  { affix: 'non', th: 'ไม่ / ไร้', en: 'not' },
+  { affix: 'en', th: 'ทำให้เป็น', en: 'cause to be' },
+  { affix: 'em', th: 'ทำให้เป็น', en: 'cause to be' },
+  { affix: 'ac', th: 'มุ่งสู่ / เพิ่ม', en: 'toward' },
+  { affix: 'af', th: 'มุ่งสู่ / ส่งผล', en: 'toward' },
+  { affix: 'ad', th: 'มุ่งสู่', en: 'toward' },
+  { affix: 'per', th: 'ทะลุ / อย่างทั่วถึง', en: 'through / thoroughly' },
+];
+
+const COMMON_SUFFIX_HINTS: { affix: string; th: string; en: string }[] = [
+  { affix: 'tion', th: 'คำนาม (การกระทำ/ภาวะ)', en: 'noun (action/state)' },
+  { affix: 'sion', th: 'คำนาม (การกระทำ/ภาวะ)', en: 'noun (action/state)' },
+  { affix: 'ment', th: 'คำนาม (ผลลัพธ์/ภาวะ)', en: 'noun (result/state)' },
+  { affix: 'ness', th: 'คำนาม (คุณสมบัติ)', en: 'noun (quality)' },
+  { affix: 'ance', th: 'คำนาม (สภาพ/การ)', en: 'noun (state/quality)' },
+  { affix: 'ence', th: 'คำนาม (สภาพ/การ)', en: 'noun (state/quality)' },
+  { affix: 'able', th: 'คำคุณศัพท์ (สามารถ...ได้)', en: 'adj. (capable of)' },
+  { affix: 'ible', th: 'คำคุณศัพท์ (สามารถ...ได้)', en: 'adj. (capable of)' },
+  { affix: 'ical', th: 'คำคุณศัพท์ (เกี่ยวกับ)', en: 'adj. (pertaining to)' },
+  { affix: 'ious', th: 'คำคุณศัพท์ (เต็มไปด้วย)', en: 'adj. (full of)' },
+  { affix: 'ous', th: 'คำคุณศัพท์ (มีลักษณะ)', en: 'adj. (characterized by)' },
+  { affix: 'ive', th: 'คำคุณศัพท์ (มีแนวโน้ม)', en: 'adj. (tending to)' },
+  { affix: 'ant', th: 'คำคุณศัพท์/นาม (ผู้/ที่มีลักษณะ)', en: 'adj./noun (state/agent)' },
+  { affix: 'ent', th: 'คำคุณศัพท์/นาม (ผู้/ที่มีลักษณะ)', en: 'adj./noun (state/agent)' },
+  { affix: 'ful', th: 'คำคุณศัพท์ (เต็มไปด้วย)', en: 'adj. (full of)' },
+  { affix: 'less', th: 'คำคุณศัพท์ (ปราศจาก)', en: 'adj. (without)' },
+  { affix: 'ity', th: 'คำนาม (ภาวะ/ความเป็น)', en: 'noun (state/quality)' },
+  { affix: 'ize', th: 'คำกริยา (ทำให้เป็น)', en: 'verb (make/become)' },
+  { affix: 'ise', th: 'คำกริยา (ทำให้เป็น)', en: 'verb (make/become)' },
+  { affix: 'ify', th: 'คำกริยา (ทำให้เป็น)', en: 'verb (make/cause)' },
+  { affix: 'ate', th: 'คำกริยา/คุณศัพท์', en: 'verb/adj.' },
+  { affix: 'ary', th: 'คำคุณศัพท์/นาม (เกี่ยวข้อง)', en: 'adj./noun (relating to)' },
+  { affix: 'ory', th: 'คำคุณศัพท์/นาม (เกี่ยวข้อง)', en: 'adj./noun (relating to)' },
+  { affix: 'ial', th: 'คำคุณศัพท์ (เกี่ยวกับ)', en: 'adj. (relating to)' },
+  { affix: 'al', th: 'คำคุณศัพท์ (เกี่ยวกับ)', en: 'adj. (relating to)' },
+  { affix: 'ic', th: 'คำคุณศัพท์ (เกี่ยวกับ)', en: 'adj. (relating to)' },
+  { affix: 'ly', th: 'คำวิเศษณ์ (อย่าง...)', en: 'adv. (in a manner)' },
+  { affix: 'er', th: 'คำนาม (ผู้กระทำ/เครื่องมือ)', en: 'noun (person/thing)' },
+  { affix: 'or', th: 'คำนาม (ผู้กระทำ)', en: 'noun (person/agent)' },
+];
+
+function extractCandidateStems(rawRoot: string): string[] {
+  const withoutParens = rawRoot.replace(/\([^)]*\)/g, ' ');
+  return Array.from(
+    new Set(
+      withoutParens
+        .split(/[/,|•·+]/)
+        .map((part) => part.replace(/[^a-zA-Z]/g, '').toLowerCase())
+        .filter((stem) => stem.length >= 2)
+    )
+  ).sort((a, b) => b.length - a.length);
+}
+
+function lookupAffixHint(
+  text: string,
+  role: 'prefix' | 'suffix',
+  lang: LangMode
+): string | undefined {
+  const clean = text.replace(/[^a-zA-Z]/g, '').toLowerCase();
+  const list = role === 'prefix' ? COMMON_PREFIX_HINTS : COMMON_SUFFIX_HINTS;
+  const hit = list.find((item) => item.affix === clean);
+  return hit ? hit[lang] : undefined;
+}
+
+function parseRootAnalysis(
+  word: string,
+  rawRootTree: VocabItem['root_tree'] | undefined,
+  lang: LangMode
+): ParsedRootAnalysis {
+  const rt = (rawRootTree ?? null) as ExtendedRootTree | null;
+  const relatives = Array.isArray(rt?.relatives) ? rt.relatives : [];
+  const rawRoot = (rt?.root ?? '').trim();
+  const rootMeaning =
+    (lang === 'th' ? rt?.meaning_th || rt?.root_meaning || rt?.meaning_en : rt?.meaning_en || rt?.root_meaning || rt?.meaning_th)?.trim() ??
+    '';
+
+  if (!rt || (!rawRoot && !rt.prefix && !rt.suffix)) {
+    return {
+      status: 'missing',
+      pieces: [],
+      coreRootLabel: '',
+      rootMeaning: '',
+      stemsForHighlight: [],
+      relatives,
+    };
+  }
+
+  // Case 1: Explicit prefix / root / suffix columns from DB
+  if (rt.prefix || rt.suffix) {
+    const pieces: MorphemePiece[] = [];
+    if (rt.prefix?.trim()) {
+      const pText = rt.prefix.trim();
+      pieces.push({
+        role: 'prefix',
+        text: pText.endsWith('-') ? pText : `${pText}-`,
+        meaning: rt.prefix_meaning?.trim() || lookupAffixHint(pText, 'prefix', lang),
+      });
+    }
+    if (rawRoot) {
+      pieces.push({
+        role: 'root',
+        text: rawRoot,
+        meaning: rootMeaning || undefined,
+      });
+    }
+    if (rt.suffix?.trim()) {
+      const sText = rt.suffix.trim();
+      pieces.push({
+        role: 'suffix',
+        text: sText.startsWith('-') ? sText : `-${sText}`,
+        meaning: rt.suffix_meaning?.trim() || lookupAffixHint(sText, 'suffix', lang),
+      });
+    }
+    return {
+      status: 'structured',
+      pieces,
+      coreRootLabel: rawRoot || word,
+      rootMeaning,
+      stemsForHighlight: extractCandidateStems(rawRoot),
+      relatives,
+    };
+  }
+
+  // Case 2: Formula syntax inside root string (e.g. "re- + luct + -ant")
+  if (rawRoot.includes('+')) {
+    const tokens = rawRoot
+      .split('+')
+      .map((t) => t.trim())
+      .filter(Boolean);
+    const pieces: MorphemePiece[] = tokens.map((tok, idx) => {
+      if (tok.endsWith('-') && !tok.startsWith('-')) {
+        return {
+          role: 'prefix',
+          text: tok,
+          meaning: lookupAffixHint(tok, 'prefix', lang),
+        };
+      }
+      if (tok.startsWith('-') && !tok.endsWith('-')) {
+        return {
+          role: 'suffix',
+          text: tok,
+          meaning: lookupAffixHint(tok, 'suffix', lang),
+        };
+      }
+      if (idx === 0 && tokens.length >= 2 && lookupAffixHint(tok, 'prefix', lang)) {
+        return {
+          role: 'prefix',
+          text: `${tok}-`,
+          meaning: lookupAffixHint(tok, 'prefix', lang),
+        };
+      }
+      if (idx === tokens.length - 1 && tokens.length >= 2 && lookupAffixHint(tok, 'suffix', lang)) {
+        return {
+          role: 'suffix',
+          text: `-${tok}`,
+          meaning: lookupAffixHint(tok, 'suffix', lang),
+        };
+      }
+      return {
+        role: 'root',
+        text: tok,
+        meaning: rootMeaning || undefined,
+      };
+    });
+
+    const corePiece = pieces.find((p) => p.role === 'root');
+    return {
+      status: 'structured',
+      pieces,
+      coreRootLabel: corePiece?.text || rawRoot,
+      rootMeaning,
+      stemsForHighlight: extractCandidateStems(corePiece?.text || rawRoot),
+      relatives,
+    };
+  }
+
+  // Case 3: Single root string — check if it's a true morpheme inside the word (not just the full word itself)
+  const cleanWord = word.trim();
+  const lowerWord = cleanWord.toLowerCase();
+  const stems = extractCandidateStems(rawRoot);
+  const isSameAsFullWord =
+    stems.length === 1 && stems[0] === lowerWord.replace(/[^a-z]/g, '');
+
+  if (!isSameAsFullWord && !lowerWord.includes(' ')) {
+    const matchedStem = stems.find((stem) => stem.length >= 2 && lowerWord.includes(stem));
+    if (matchedStem && matchedStem.length < lowerWord.length) {
+      const idx = lowerWord.indexOf(matchedStem);
+      const before = cleanWord.slice(0, idx);
+      const core = cleanWord.slice(idx, idx + matchedStem.length);
+      const after = cleanWord.slice(idx + matchedStem.length);
+
+      const pieces: MorphemePiece[] = [];
+      if (before) {
+        pieces.push({
+          role: 'prefix',
+          text: `${before}-`,
+          meaning: lookupAffixHint(before, 'prefix', lang),
+        });
+      }
+      pieces.push({
+        role: 'root',
+        text: core,
+        meaning: rootMeaning || undefined,
+      });
+      if (after) {
+        pieces.push({
+          role: 'suffix',
+          text: `-${after}`,
+          meaning: lookupAffixHint(after, 'suffix', lang),
+        });
+      }
+
+      return {
+        status: 'matched',
+        pieces,
+        coreRootLabel: rawRoot,
+        rootMeaning,
+        stemsForHighlight: stems,
+        relatives,
+      };
+    }
+  }
+
+  // Case 4: Root in DB equals full word or uses classical spelling (e.g. Latin root not verbatim in modern word)
+  // Still offer light affix hints if clearly present, while transparently marking status as 'unparsed'
+  const hintPieces: MorphemePiece[] = [];
+  if (!lowerWord.includes(' ') && lowerWord.length >= 5) {
+    const pref = COMMON_PREFIX_HINTS.find(
+      (p) => lowerWord.startsWith(p.affix) && lowerWord.length - p.affix.length >= 3
+    );
+    const remainAfterPref = pref ? cleanWord.slice(pref.affix.length) : cleanWord;
+    const suff = COMMON_SUFFIX_HINTS.find(
+      (s) =>
+        remainAfterPref.toLowerCase().endsWith(s.affix) &&
+        remainAfterPref.length - s.affix.length >= 3
+    );
+    const middle = suff
+      ? remainAfterPref.slice(0, remainAfterPref.length - suff.affix.length)
+      : remainAfterPref;
+
+    if (pref || suff) {
+      if (pref) {
+        hintPieces.push({
+          role: 'prefix',
+          text: `${cleanWord.slice(0, pref.affix.length)}-`,
+          meaning: pref[lang],
+        });
+      }
+      hintPieces.push({
+        role: 'root',
+        text: middle,
+        meaning: rootMeaning || undefined,
+      });
+      if (suff) {
+        hintPieces.push({
+          role: 'suffix',
+          text: `-${remainAfterPref.slice(remainAfterPref.length - suff.affix.length)}`,
+          meaning: suff[lang],
+        });
+      }
+    }
+  }
+
+  return {
+    status: 'unparsed',
+    pieces: hintPieces,
+    coreRootLabel: rawRoot,
+    rootMeaning,
+    stemsForHighlight: isSameAsFullWord
+      ? hintPieces.filter((p) => p.role === 'root').map((p) => p.text.toLowerCase())
+      : stems,
+    relatives,
+  };
+}
+
+function highlightRootInWord(
+  targetWord: string,
+  stems: string[]
+): { text: string; hit: boolean }[] {
+  if (!stems.length) return [{ text: targetWord, hit: false }];
+  const lower = targetWord.toLowerCase();
+  for (const stem of stems) {
+    if (stem.length < 3) continue;
+    const idx = lower.indexOf(stem);
+    if (idx >= 0) {
+      const segs: { text: string; hit: boolean }[] = [];
+      if (idx > 0) segs.push({ text: targetWord.slice(0, idx), hit: false });
+      segs.push({ text: targetWord.slice(idx, idx + stem.length), hit: true });
+      if (idx + stem.length < targetWord.length) {
+        segs.push({ text: targetWord.slice(idx + stem.length), hit: false });
+      }
+      return segs;
+    }
+  }
+  return [{ text: targetWord, hit: false }];
+}
+
+interface RootTreeStageProps {
+  word: VocabItem;
+  lang: LangMode;
+  speechSupported: boolean;
+  speakingText: string | null;
+  onSpeak: (text: string) => void;
+  onSwitchLens: (lens: CardLens) => void;
+}
+
+function RootTreeStage({
+  word,
+  lang,
+  speechSupported,
+  speakingText,
+  onSpeak,
+  onSwitchLens,
+}: RootTreeStageProps) {
+  const analysis = useMemo(
+    () => parseRootAnalysis(word.word, word.root_tree, lang),
+    [word.word, word.root_tree, lang]
+  );
+
+  const statusBadge = {
+    structured: {
+      cls: 'bg-success-soft border-success-border text-success-ink',
+      th: 'แยกชิ้นรากครบแล้ว',
+      en: 'Structured Root',
+    },
+    matched: {
+      cls: 'bg-accent-soft border-accent-border text-accent-ink',
+      th: 'แยกชิ้นจากรากหลัก',
+      en: 'Root Breakdown',
+    },
+    unparsed: {
+      cls: 'bg-warning-soft border-warning-border text-warning-ink',
+      th: 'ยังไม่ได้แยกชิ้นรากในฐานข้อมูล',
+      en: 'Pending Morpheme Split',
+    },
+    missing: {
+      cls: 'bg-surface-muted border-line text-ink-secondary',
+      th: 'ยังไม่มีข้อมูลรากศัพท์',
+      en: 'No Root Data Yet',
+    },
+  }[analysis.status];
+
+  const roleMeta: Record<
+    MorphemePiece['role'],
+    { labelTh: string; labelEn: string; cardCls: string; pillCls: string }
+  > = {
+    prefix: {
+      labelTh: 'คำนำหน้า (Prefix)',
+      labelEn: 'Prefix',
+      cardCls: 'bg-surface border-line-strong',
+      pillCls: 'bg-surface-muted text-ink-secondary',
+    },
+    root: {
+      labelTh: 'รากหลัก (Root)',
+      labelEn: 'Core Root',
+      cardCls: 'bg-accent-soft/75 border-accent-border',
+      pillCls: 'bg-ink text-surface',
+    },
+    suffix: {
+      labelTh: 'คำลงท้าย (Suffix)',
+      labelEn: 'Suffix',
+      cardCls: 'bg-surface border-line-strong',
+      pillCls: 'bg-surface-muted text-ink-secondary',
+    },
+  };
+
+  if (analysis.status === 'missing') {
+    return (
+      <div className="curio-fade-slide rounded-[20px] bg-paper border border-line p-7 sm:p-10 text-center space-y-4">
+        <span
+          className={`inline-flex items-center gap-1.5 text-[11px] font-semibold px-3 py-1 rounded-full border ${statusBadge.cls}`}
+        >
+          <BookOpen className="w-3.5 h-3.5" />
+          <span>{lang === 'th' ? statusBadge.th : statusBadge.en}</span>
+        </span>
+        <div className="space-y-1.5 max-w-md mx-auto">
+          <h3 className="text-[18px] font-semibold text-ink">
+            {lang === 'th'
+              ? `คำว่า "${word.word}" ยังไม่ได้เพิ่มผังรากศัพท์`
+              : `No root breakdown yet for "${word.word}"`}
+          </h3>
+          <p className="text-[14px] text-ink-secondary leading-relaxed">
+            {lang === 'th'
+              ? 'ฐานข้อมูลของคำนี้ยังไม่มีฟิลด์ prefix / root / suffix — แนะนำให้สลับไปดูจุดเปรียบเทียบคำแฝดหรือฝึกเติมคำในบริบทแทนก่อนได้'
+              : 'This entry does not have prefix/root/suffix metadata in the database yet. Try Trap Pairs or Cloze Practice instead.'}
+          </p>
+        </div>
+        <div className="flex flex-wrap items-center justify-center gap-2.5 pt-1">
+          <button
+            type="button"
+            onClick={() => onSwitchLens('traps')}
+            className="btn-primary px-4 py-2.5 rounded-xl text-xs font-medium inline-flex items-center gap-1.5 cursor-pointer"
+          >
+            <Layers className="w-3.5 h-3.5 text-accent-soft" />
+            <span>{lang === 'th' ? 'ดูคำแฝด & จับคำ' : 'View Traps & Relations'}</span>
+          </button>
+          <button
+            type="button"
+            onClick={() => onSwitchLens('cloze')}
+            className="btn-secondary px-4 py-2.5 rounded-xl text-xs font-medium inline-flex items-center gap-1.5 cursor-pointer"
+          >
+            <Brain className="w-3.5 h-3.5 text-accent" />
+            <span>{lang === 'th' ? 'ลองทำข้อสอบ Cloze' : 'Try Cloze Practice'}</span>
+          </button>
+        </div>
+      </div>
+    );
+  }
+
+  return (
+    <div className="curio-fade-slide space-y-6">
+      {/* Header + Data Status Pill */}
+      <div className="flex flex-wrap items-start justify-between gap-3">
+        <div className="space-y-1">
+          <p className="text-[11px] font-semibold uppercase tracking-[0.12em] text-accent-ink">
+            {lang === 'th' ? 'โครงสร้างแยกชิ้นรากศัพท์' : 'Morpheme & Root Anatomy'}
+          </p>
+          <h3 className="text-[19px] sm:text-[21px] font-semibold text-ink">
+            {lang === 'th'
+              ? 'ถอดรหัสส่วนประกอบคำ + แตกกิ่งคำร่วมราก'
+              : 'Word Anatomy & Shared-Root Family'}
+          </h3>
+        </div>
+
+        <span
+          className={`inline-flex items-center gap-1.5 text-[11px] font-semibold px-3 py-1 rounded-full border ${statusBadge.cls}`}
+        >
+          {analysis.status === 'unparsed' ? (
+            <AlertTriangle className="w-3.5 h-3.5" />
+          ) : (
+            <CheckCircle2 className="w-3.5 h-3.5" />
+          )}
+          <span>{lang === 'th' ? statusBadge.th : statusBadge.en}</span>
+        </span>
+      </div>
+
+      {/* Section 1: Morpheme Dissection Stage */}
+      <div className="rounded-[20px] bg-paper border border-line p-5 sm:p-6 space-y-5">
+        <div className="flex flex-wrap items-center justify-between gap-2 pb-4 border-b border-line">
+          <div className="space-y-0.5">
+            <span className="text-[11px] font-semibold uppercase tracking-[0.12em] text-ink-secondary">
+              {lang === 'th' ? 'รากศัพท์ต้นทางในฐานข้อมูล' : 'Core Etymology'}
+            </span>
+            <div className="flex items-baseline gap-2.5 flex-wrap">
+              <span className="font-editorial text-[30px] sm:text-[34px] leading-tight text-ink">
+                {analysis.coreRootLabel}
+              </span>
+              {analysis.rootMeaning && (
+                <span className="text-[15px] text-ink-secondary">
+                  — {analysis.rootMeaning}
+                </span>
+              )}
+            </div>
+          </div>
+
+          {speechSupported && (
+            <button
+              type="button"
+              onClick={() => onSpeak(word.word)}
+              className="btn-secondary inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full text-xs font-medium cursor-pointer"
+            >
+              <Volume2 className="w-3.5 h-3.5 text-accent" />
+              <span>{word.word}</span>
+            </button>
+          )}
+        </div>
+
+        {/* Visual Pieces: [Prefix] + [Root] + [Suffix] */}
+        {analysis.pieces.length > 0 ? (
+          <div className="space-y-3">
+            <div className="flex items-center justify-between gap-2 flex-wrap">
+              <span className="text-[12px] font-medium text-ink-secondary">
+                {analysis.status === 'unparsed'
+                  ? lang === 'th'
+                    ? 'แยกส่วนประกอบเบื้องต้น (อัตโนมัติ — รอเติมข้อมูลรากเชิงลึกในฐานข้อมูล)'
+                    : 'Auto-detected parts (pending detailed morpheme data)'
+                  : lang === 'th'
+                  ? 'แยกชิ้นส่วนคำศัพท์ (Prefix + Root + Suffix)'
+                  : 'Morpheme Breakdown (Prefix + Root + Suffix)'}
+              </span>
+            </div>
+
+            <div className="flex flex-col sm:flex-row items-stretch sm:items-center gap-2.5">
+              {analysis.pieces.map((piece, idx) => {
+                const meta = roleMeta[piece.role];
+                return (
+                  <div key={`${piece.role}-${idx}`} className="flex-1 flex items-center gap-2.5">
+                    {idx > 0 && (
+                      <span className="hidden sm:inline-flex text-ink-secondary/70 font-semibold text-base shrink-0">
+                        +
+                      </span>
+                    )}
+                    <div
+                      className={`w-full rounded-2xl border p-4 space-y-1.5 ${meta.cardCls}`}
+                    >
+                      <span
+                        className={`inline-block text-[10px] font-semibold uppercase tracking-[0.08em] px-2 py-0.5 rounded-full ${meta.pillCls}`}
+                      >
+                        {lang === 'th' ? meta.labelTh : meta.labelEn}
+                      </span>
+                      <div className="font-editorial text-[26px] leading-tight text-ink">
+                        {piece.text}
+                      </div>
+                      <p className="text-[12px] text-ink-secondary leading-snug min-h-[18px]">
+                        {piece.meaning
+                          ? piece.meaning
+                          : piece.role === 'root'
+                          ? lang === 'th'
+                            ? 'แกนความหมายหลักของคำ'
+                            : 'Core meaning stem'
+                          : lang === 'th'
+                          ? 'ส่วนขยายความหมาย/หน้าที่คำ'
+                          : 'Modifier / part-of-speech affix'}
+                      </p>
+                    </div>
+                  </div>
+                );
+              })}
+            </div>
+          </div>
+        ) : (
+          <div className="rounded-2xl bg-warning-soft/60 border border-warning-border px-4 py-3.5 flex items-start gap-2.5 text-[13px] text-warning-ink leading-relaxed">
+            <AlertTriangle className="w-4 h-4 text-warning shrink-0 mt-0.5" />
+            <p>
+              {lang === 'th'
+                ? `คำว่า "${word.word}" เป็นรากเดี่ยวหรือยังไม่ได้แยกฟิลด์ prefix / suffix ในตาราง vocab_items — ดูคำร่วมตระกูลด้านล่าง หรือสลับไปหน้าคำแฝดเพื่อเทียบคำลวงได้เลย`
+                : `"${word.word}" is either a single-stem word or has no prefix/suffix metadata in vocab_items yet.`}
+            </p>
+          </div>
+        )}
+      </div>
+
+      {/* Section 2: Branching Root Family Tree */}
+      {analysis.relatives.length > 0 ? (
+        <div className="space-y-3">
+          <div className="flex items-center justify-between gap-2">
+            <p className="text-[12px] font-semibold uppercase tracking-[0.1em] text-ink-secondary">
+              {lang === 'th'
+                ? `สายคำร่วมราก (${analysis.relatives.length} คำ — แตะเพื่อฟังเสียง)`
+                : `Shared-Root Family (${analysis.relatives.length} words — tap to listen)`}
+            </p>
+          </div>
+
+          <div className="relative pl-5 sm:pl-6 border-l-2 border-accent/45 space-y-3">
+            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3">
+              {analysis.relatives.map((rel, i) => {
+                const segs = highlightRootInWord(rel.word, analysis.stemsForHighlight);
+                return (
+                  <button
+                    key={`${rel.word}-${i}`}
+                    type="button"
+                    onClick={() => onSpeak(rel.word)}
+                    className="relative rounded-2xl bg-surface border border-line hover:border-accent p-4 text-left transition cursor-pointer flex flex-col justify-between gap-2"
+                  >
+                    <div className="flex items-center justify-between gap-2">
+                      <span className="font-editorial text-[22px] leading-snug text-ink">
+                        {segs.map((seg, sIdx) =>
+                          seg.hit ? (
+                            <span
+                              key={sIdx}
+                              className="bg-accent-soft text-accent-ink px-0.5 rounded underline decoration-accent decoration-2 underline-offset-4"
+                            >
+                              {seg.text}
+                            </span>
+                          ) : (
+                            <span key={sIdx}>{seg.text}</span>
+                          )
+                        )}
+                      </span>
+                      {speechSupported && (
+                        <Volume2
+                          className={`w-4 h-4 shrink-0 ${
+                            speakingText === rel.word
+                              ? 'text-ink animate-pulse'
+                              : 'text-accent'
+                          }`}
+                        />
+                      )}
+                    </div>
+                    <p className="text-[13px] text-ink-secondary leading-relaxed">
+                      {rel.thai}
+                    </p>
+                  </button>
+                );
+              })}
+            </div>
+          </div>
+        </div>
+      ) : (
+        <div className="rounded-2xl bg-surface-muted/50 border border-line px-4 py-3.5 text-[13px] text-ink-secondary flex items-center justify-between gap-3 flex-wrap">
+          <span>
+            {lang === 'th'
+              ? 'ยังไม่มีรายการคำร่วมราก (relatives) สำหรับคำนี้'
+              : 'No shared-root relatives listed for this word yet.'}
+          </span>
+          <button
+            type="button"
+            onClick={() => onSwitchLens('traps')}
+            className="text-xs font-semibold text-accent-ink hover:underline cursor-pointer"
+          >
+            {lang === 'th' ? 'ดูแผนภาพคำแฝดแทน →' : 'Open Trap Map →'}
+          </button>
+        </div>
+      )}
+    </div>
+  );
+}
+
 export default function CurioHome() {
   const supabaseUrl = process.env.NEXT_PUBLIC_SUPABASE_URL ?? '';
   const supabaseKey = process.env.NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY ?? '';
@@ -2586,72 +3247,15 @@ export default function CurioHome() {
                         )}
 
                         {activeLens === 'roots' && (
-                          <div className="curio-fade-slide space-y-6">
-                            {currentWord.root_tree?.root ? (
-                              <>
-                                <div className="space-y-1">
-                                  <p className="text-[11px] font-semibold uppercase tracking-[0.12em] text-accent-ink">
-                                    {lang === 'th' ? 'โครงสร้างรากศัพท์' : 'Etymology & Root Tree'}
-                                  </p>
-                                  <h3 className="text-[20px] font-semibold text-ink">
-                                    {lang === 'th' ? 'เข้าใจ 1 ราก ขยายคำได้ทั้งตระกูล' : 'One Root, Multiple Words'}
-                                  </h3>
-                                </div>
-
-                                <div className="rounded-[20px] bg-paper border border-line p-6 sm:p-7 space-y-6">
-                                  <div className="border-l-2 border-accent pl-4 space-y-1">
-                                    <span className="text-[11px] font-semibold uppercase tracking-[0.12em] text-ink-secondary">
-                                      {lang === 'th' ? 'รากศัพท์ต้นทาง' : 'Core Root'}
-                                    </span>
-                                    <div className="font-editorial text-[32px] leading-tight text-ink">
-                                      {currentWord.root_tree.root}
-                                    </div>
-                                    <p className="text-[15px] text-ink-secondary">
-                                      {currentWord.root_tree.meaning_th}
-                                    </p>
-                                  </div>
-
-                                  <div className="pl-3 sm:pl-5 border-l border-line-strong space-y-3">
-                                    <p className="text-[12px] font-medium text-ink-secondary">
-                                      {lang === 'th' ? 'คำร่วมรากที่พบในข้อสอบ (แตะเพื่อฟังเสียง)' : 'Related Exam Words (Tap to listen)'}
-                                    </p>
-                                    <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3">
-                                      {currentWord.root_tree.relatives?.map((rel, i) => (
-                                        <button
-                                          key={i}
-                                          type="button"
-                                          onClick={() => speakWord(rel.word)}
-                                          className="rounded-2xl bg-surface border border-line hover:border-accent p-4 text-left transition cursor-pointer flex flex-col justify-between gap-2"
-                                        >
-                                          <div className="flex items-center justify-between gap-2">
-                                            <span className="font-editorial text-[22px] leading-snug text-ink">
-                                              {rel.word}
-                                            </span>
-                                            {speechSupported && (
-                                              <Volume2
-                                                className={`w-4 h-4 shrink-0 ${
-                                                  speakingText === rel.word
-                                                    ? 'text-ink animate-pulse'
-                                                    : 'text-accent'
-                                                }`}
-                                              />
-                                            )}
-                                          </div>
-                                          <p className="text-[13px] text-ink-secondary leading-relaxed">
-                                            {rel.thai}
-                                          </p>
-                                        </button>
-                                      ))}
-                                    </div>
-                                  </div>
-                                </div>
-                              </>
-                            ) : (
-                              <p className="text-sm text-ink-secondary py-8 text-center">
-                                {lang === 'th' ? 'ยังไม่มีข้อมูลรากศัพท์สำหรับคำนี้' : 'No root data available for this word.'}
-                              </p>
-                            )}
-                          </div>
+                          <RootTreeStage
+                            key={currentWord.id}
+                            word={currentWord}
+                            lang={lang}
+                            speechSupported={speechSupported}
+                            speakingText={speakingText}
+                            onSpeak={(txt) => speakWord(txt)}
+                            onSwitchLens={(lens) => setActiveLens(lens)}
+                          />
                         )}
 
                         {activeLens === 'cloze' && (
